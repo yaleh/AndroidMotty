@@ -1,0 +1,154 @@
+package com.example.androidmotty.usb
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbManager
+import android.os.Handler
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import com.hoho.android.usbserial.driver.UsbSerialDriver
+import com.hoho.android.usbserial.driver.UsbSerialPort
+import com.hoho.android.usbserial.driver.UsbSerialProber
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+
+class AndroidUsbSerialManager(
+    private val context: Context,
+    private val usbManager: UsbManager = context.getSystemService(UsbManager::class.java),
+    private val prober: UsbSerialProber = UsbSerialProber.getDefaultProber()
+) : UsbSerialManager {
+    private val permissionAction = "${context.packageName}.USB_PERMISSION"
+    private val knownDrivers = linkedMapOf<String, UsbSerialDriver>()
+
+    override suspend fun discoverDevices(): List<UsbSerialDevice> = withContext(Dispatchers.IO) {
+        prober.findAllDrivers(usbManager).map { driver ->
+            driver.device.toUsbSerialDevice(usbManager.hasPermission(driver.device)).also { device ->
+                knownDrivers[device.deviceId] = driver
+            }
+        }
+    }
+
+    override suspend fun requestPermission(device: UsbSerialDevice): Boolean {
+        val driver = resolveDriver(device) ?: return false
+        if (usbManager.hasPermission(driver.device)) return true
+
+        return suspendCancellableCoroutine { continuation ->
+            val handler = Handler(Looper.getMainLooper())
+            var finished = false
+            lateinit var receiver: BroadcastReceiver
+
+            fun finish(result: Boolean) {
+                if (finished) return
+                finished = true
+                runCatching { context.unregisterReceiver(receiver) }
+                handler.removeCallbacksAndMessages(null)
+                if (continuation.isActive) continuation.resume(result)
+            }
+
+            receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action != permissionAction) return
+                    val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                    finish(granted || usbManager.hasPermission(driver.device))
+                }
+            }
+            val filter = IntentFilter(permissionAction)
+            ContextCompat.registerReceiver(
+                context,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+
+            continuation.invokeOnCancellation {
+                finished = true
+                handler.removeCallbacksAndMessages(null)
+                runCatching { context.unregisterReceiver(receiver) }
+            }
+
+            usbManager.requestPermission(
+                driver.device,
+                PendingIntent.getBroadcast(
+                    context,
+                    0,
+                    Intent(permissionAction).setPackage(context.packageName),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+            )
+
+            handler.postDelayed(object : Runnable {
+                override fun run() {
+                    when {
+                        finished -> Unit
+                        usbManager.hasPermission(driver.device) -> finish(true)
+                        else -> handler.postDelayed(this, 200)
+                    }
+                }
+            }, 200)
+        }
+    }
+
+    override suspend fun open(device: UsbSerialDevice, baudRate: Int): SerialConnection = withContext(Dispatchers.IO) {
+        val driver = requireNotNull(resolveDriver(device)) { "USB device ${device.displayName} is no longer available" }
+        val connection = requireNotNull(usbManager.openDevice(driver.device)) {
+            "Failed to open USB device ${device.displayName}"
+        }
+        val port = driver.ports.firstOrNull() ?: error("USB serial port missing for ${device.displayName}")
+        port.open(connection)
+        port.setParameters(baudRate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
+        Mik3ySerialConnection(port)
+    }
+
+    private fun resolveDriver(device: UsbSerialDevice): UsbSerialDriver? {
+        return knownDrivers[device.deviceId]
+            ?: prober.findAllDrivers(usbManager).firstOrNull { it.device.deviceId.toString() == device.deviceId }
+    }
+}
+
+private fun android.hardware.usb.UsbDevice.toUsbSerialDevice(hasPermission: Boolean): UsbSerialDevice {
+    val product = productName ?: deviceName.substringAfterLast('/')
+    val manufacturer = manufacturerName?.takeIf { it.isNotBlank() }
+    return UsbSerialDevice(
+        deviceId = deviceId.toString(),
+        displayName = listOfNotNull(manufacturer, product).joinToString(" ").ifBlank { deviceName },
+        vendorId = vendorId,
+        productId = productId,
+        hasPermission = hasPermission
+    )
+}
+
+private class Mik3ySerialConnection(
+    private val port: UsbSerialPort
+) : SerialConnection {
+    @Volatile
+    private var closed = false
+
+    override suspend fun read(): ByteArray? = withContext(Dispatchers.IO) {
+        if (closed) return@withContext null
+        val buffer = ByteArray(256)
+        val length = runCatching { port.read(buffer, 250) }.getOrElse { error ->
+            if (closed) return@withContext null
+            throw error
+        }
+        when {
+            closed -> null
+            length < 0 -> null
+            length == 0 -> ByteArray(0)
+            else -> buffer.copyOf(length)
+        }
+    }
+
+    override suspend fun write(bytes: ByteArray) = withContext(Dispatchers.IO) {
+        if (!closed) port.write(bytes, 250)
+    }
+
+    override fun close() {
+        closed = true
+        runCatching { port.close() }
+    }
+}
