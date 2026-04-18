@@ -5,6 +5,19 @@
 **Scope:** information architecture, primary flows, and screen responsibilities for `AndroidMotty`  
 **Repository Context:** Current navigation and screens live in [`AppShell.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/app/AppShell.kt), [`AppDestination.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/app/AppDestination.kt), [`ProjectListScreen.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/feature/projects/ProjectListScreen.kt), [`UsbMonitorScreen.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/feature/monitor/UsbMonitorScreen.kt), and [`MonitorSessionRuntime.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/usb/MonitorSessionRuntime.kt).
 
+**ASCII Layout Prototypes:**
+
+- [`task-oriented-ui-prototype-navigation.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-navigation.md)
+- [`task-oriented-ui-prototype-monitor.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-monitor.md)
+- [`task-oriented-ui-prototype-tunnel.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-tunnel.md)
+- [`task-oriented-ui-prototype-flash.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-flash.md)
+
+Prototype interpretation rules:
+
+- the prototypes illustrate component reuse, not cross-page shared state
+- the top-level shell is for task navigation and settings only, not for a global device/session strip
+- when any serial session is open, the active task owns the UI and top-level task switching is blocked
+
 ---
 
 ## Background
@@ -168,6 +181,10 @@ Recommended top-level navigation:
 - `tunnel`
 - `flash`
 
+Reference prototype:
+
+- [`task-oriented-ui-prototype-navigation.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-navigation.md)
+
 Recommended default:
 
 - `monitor` when configuration is valid
@@ -191,6 +208,7 @@ Recommended navigation behavior:
 - top-level task switching should be explicit and always available
 - no task should act as the hidden parent of the others
 - `monitor` must not continue to function as a disguised home page
+- the top-level shell must not render a global device/session block above all task pages
 
 This structure aligns directly with the runtime owner model in [`UsbSerialModels.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/usb/UsbSerialModels.kt):
 
@@ -226,7 +244,7 @@ The following must remain task-local:
 - reconnect behavior
 - task-specific errors
 
-This distinction matters because “how a page renders a device picker” can be reused, but “which device is currently selected and owned” belongs to the active task page.
+This distinction matters because "how a page renders a device picker" can be reused, but "which device is currently selected and owned" belongs to the active task page.
 
 A correct design is:
 
@@ -268,6 +286,12 @@ Recommended target pages:
 
 This keeps one page aligned to one dominant job.
 
+Reference prototypes:
+
+- [`task-oriented-ui-prototype-monitor.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-monitor.md)
+- [`task-oriented-ui-prototype-tunnel.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-tunnel.md)
+- [`task-oriented-ui-prototype-flash.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-flash.md)
+
 ## 5. Forbid Cross-Task Navigation While A Serial Session Is Open
 
 Once any task opens the local serial port, the app should prevent navigation into the other top-level task pages until that session is explicitly closed.
@@ -296,7 +320,7 @@ The reason is architectural, not cosmetic:
 
 ## 6. Re-scope Projects Into The Flash Task
 
-The current project list should no longer be the app’s generic landing page.
+The current project list should no longer be the app's generic landing page.
 
 Project and artifact selection belong primarily to the flash task. That means the current logic in [`ProjectListScreen.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/feature/projects/ProjectListScreen.kt) should move conceptually under `flash`.
 
@@ -335,7 +359,49 @@ Each top-level task page should have one dominant purpose:
 
 No task page should carry the primary entry actions of the other two tasks.
 
-## 2. Shared Device Selection Must Stay Semantically Narrow
+## 2. Prefer Compact, Tool-Like Layout Over Stacked Form Layout
+
+This app is an operational device tool, not a marketing surface and not a long-form settings wizard.
+
+The layout should therefore stay compact and information-dense where that improves scan speed and task execution.
+
+Recommended rules:
+
+- adjacent small actions should be arranged horizontally where screen width permits
+- compact status chips/rows are preferred over repeated full-width status paragraphs
+- short technical values such as owner, state, baud, permission, and endpoint summary should be grouped into dense status blocks
+- primary logs and progress views should retain enough room by reducing vertical waste above them
+- reusable device UI should appear inside each task page under the task header, not as a global strip above all task pages
+
+Rejected pattern:
+
+- every action rendered as a full-width button on its own row by default
+
+This matters especially on the current monitor page, where repeated vertical buttons and status lines consume too much space before the user reaches the actual working area.
+
+## 3. Prefer Icons For Repeated Operational Actions
+
+The UI should use icons aggressively for recurring tool actions, with text labels reserved for places where text materially improves clarity.
+
+Recommended uses:
+
+- task switching
+- refresh
+- connect / disconnect
+- settings
+- retry / reconnect
+- send
+- flash start / cancel
+
+Recommended distinction:
+
+- icon-only or icon-first actions for repeated controls such as refresh, disconnect, retry, send, settings
+- short icon+label segmented navigation for top-level tasks when clarity requires text
+- text-heavy controls mainly for destructive or irreversible actions when extra wording is justified
+
+This is not a call for unlabeled mystery icons everywhere. It is a call to stop spending large text buttons on every operational action when the interface behaves more like a compact device console.
+
+## 4. Shared Device Selection Must Stay Semantically Narrow
 
 Reusable device UI should answer:
 
@@ -351,7 +417,7 @@ It should not also answer:
 
 Those questions are task-specific and must stay in their respective task pages.
 
-## 3. Task Parameters Must Not Be Falsely Globalized
+## 5. Task Parameters Must Not Be Falsely Globalized
 
 Similar-looking settings may carry different meaning in different tasks.
 
@@ -363,11 +429,11 @@ Examples:
 - server endpoint visibility in tunnel
 - server endpoint visibility in flash
 
-The UI must not collapse these into one implicit “global current settings” object if the underlying semantics differ.
+The UI must not collapse these into one implicit "global current settings" object if the underlying semantics differ.
 
 Reuse of presentation components is acceptable. Reuse of meaning where the meaning is different is not.
 
-## 4. Owner Boundaries Must Be Visible In The UI
+## 6. Owner Boundaries Must Be Visible In The UI
 
 The runtime already enforces mutually exclusive ownership.
 
@@ -379,7 +445,7 @@ The UI should make that visible through:
 - absence of unrelated task actions from the current task page
 - blocked task switching while ownership is not `None`
 
-## 5. Flash Must Behave Like A Guided Task, Not Like A Utility Button
+## 7. Flash Must Behave Like A Guided Task, Not Like A Utility Button
 
 Flashing is the highest-risk workflow in the app.
 
@@ -425,6 +491,7 @@ Pros:
 - maps directly to real tasks and runtime ownership
 - keeps task boundaries explicit
 - removes the need for a fake landing page
+- supports a denser, tool-like layout without forcing all actions into one long page
 
 Cons:
 
@@ -446,7 +513,7 @@ Mitigation:
 
 - restrict reuse to component structure, not cross-page ownership state
 
-## 2. Task Pages Could Still Leak Each Other’s Primary Actions
+## 2. Task Pages Could Still Leak Each Other's Primary Actions
 
 If `monitor` continues to show `Open tunnel` or `Flash firmware` buttons, the screen split becomes cosmetic only.
 
@@ -481,6 +548,15 @@ Mitigation:
 - disable or block cross-task navigation whenever `SessionOwner != None`
 - require explicit close/disconnect/cancel before switching tasks
 
+## 6. Prototypes Could Reintroduce Global Scope Through Layout
+
+If the prototypes place device or session summary outside the active task page, implementation may accidentally create a global task shell with hidden shared state.
+
+Mitigation:
+
+- keep device and session summary inside the active task page body
+- reserve the top-level shell for navigation and settings only
+
 ---
 
 ## Architect Review Result
@@ -496,6 +572,10 @@ This proposal direction is accepted with these constraints:
 7. `ProjectList` behavior must be re-scoped under the flash workflow rather than remaining the generic landing route.
 8. `MonitorSessionRuntime` must remain the only authority for ownership and transport transitions.
 9. The redesigned UI must not keep monitor, tunnel, and flash primary controls visible together on one task page.
+10. The layout should prefer compact, tool-like action rows and status presentation instead of defaulting to vertically stacked full-width buttons.
+11. Repeated operational actions should prefer icon-first presentation where the meaning remains clear.
+12. The top-level shell must not render a global device/session strip above all three tasks.
+13. The ASCII prototypes must remain consistent with the same ownership and scoping rules defined here.
 
 With those constraints, the proposal is architecturally coherent and substantially better aligned with both the runtime model and the real usage patterns of the app.
 
@@ -509,6 +589,6 @@ Android MOTTY should move to a three-task top-level UI:
 - `tunnel`
 - `flash`
 
-The app should default to `monitor`, reuse device discovery/permission UI only as task-local components, keep task parameters and actions local to each task page, forbid task switching while the serial port is owned, move project selection into `flash`, and demote service URL editing to setup/settings semantics.
+The app should default to `monitor`, reuse device discovery/permission UI only as task-local components, keep task parameters and actions local to each task page, forbid task switching while the serial port is owned, move project selection into `flash`, demote service URL editing to setup/settings semantics, and adopt a denser icon-forward layout more appropriate for an operational device tool.
 
 That design is simpler than adding a `home/workbench` layer, closer to actual user behavior, and stricter about preventing the current mixed-screen problem from reappearing under a different layout.
