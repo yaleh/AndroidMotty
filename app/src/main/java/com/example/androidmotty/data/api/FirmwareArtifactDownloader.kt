@@ -1,0 +1,115 @@
+package com.example.androidmotty.data.api
+
+import com.example.androidmotty.feature.projects.ProjectSummary
+import com.example.androidmotty.usb.FirmwareArtifactSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+
+data class FirmwareSegmentAsset(
+    val name: String,
+    val addr: Int,
+    val bytes: ByteArray
+)
+
+data class DownloadedFirmwareAssets(
+    val projectId: String,
+    val chip: String,
+    val segments: List<FirmwareSegmentAsset>,
+    val flashPara: ByteArray
+)
+
+interface BinaryAssetFetcher {
+    suspend fun fetch(url: String): ByteArray
+}
+
+interface BinaryAssetCache {
+    suspend fun read(key: String): ByteArray?
+
+    suspend fun write(key: String, bytes: ByteArray)
+}
+
+class FirmwareArtifactDownloader(
+    private val fetcher: BinaryAssetFetcher,
+    private val cache: BinaryAssetCache
+) {
+    suspend fun download(baseUrl: String, project: ProjectDto): DownloadedFirmwareAssets {
+        val normalizedBaseUrl = baseUrl.trimEnd('/')
+        val segments = project.firmware.map { firmware ->
+            val key = "firmware/${project.id}/${firmware.file}"
+            val bytes = cache.read(key) ?: fetcher.fetch("$normalizedBaseUrl/$key").also {
+                cache.write(key, it)
+            }
+            FirmwareSegmentAsset(
+                name = firmware.name,
+                addr = firmware.addr.removePrefix("0x").toInt(radix = 16),
+                bytes = bytes
+            )
+        }
+
+        val flashParaKey = "sdk/flash_para/${project.chip}"
+        val flashPara = cache.read(flashParaKey) ?: fetcher.fetch("$normalizedBaseUrl/$flashParaKey").also {
+            cache.write(flashParaKey, it)
+        }
+
+        return DownloadedFirmwareAssets(
+            projectId = project.id,
+            chip = project.chip,
+            segments = segments,
+            flashPara = flashPara
+        )
+    }
+}
+
+class CachedFirmwareArtifactSource(
+    private val downloader: FirmwareArtifactDownloader
+) : FirmwareArtifactSource {
+    override suspend fun download(baseUrl: String, project: ProjectSummary): DownloadedFirmwareAssets {
+        val dto = ProjectDto(
+            id = project.id,
+            name = project.name,
+            chip = project.chip,
+            erase = project.erase,
+            baudRate = project.baudRate,
+            firmware = project.firmware.map { firmware ->
+                FirmwareDto(
+                    name = firmware.name,
+                    file = firmware.file,
+                    addr = firmware.addr
+                )
+            }
+        )
+        return downloader.download(baseUrl, dto)
+    }
+}
+
+class OkHttpBinaryAssetFetcher(
+    private val client: OkHttpClient
+) : BinaryAssetFetcher {
+    override suspend fun fetch(url: String): ByteArray = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(url)
+            .build()
+        client.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "Asset request failed: $url" }
+            requireNotNull(response.body?.bytes()) { "Empty asset response: $url" }
+        }
+    }
+}
+
+class FileBinaryAssetCache(
+    private val rootDir: File
+) : BinaryAssetCache {
+    override suspend fun read(key: String): ByteArray? = withContext(Dispatchers.IO) {
+        val file = rootDir.resolve(key)
+        if (file.isFile) file.readBytes() else null
+    }
+
+    override suspend fun write(key: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
+        val file = rootDir.resolve(key)
+        file.parentFile?.mkdirs()
+        file.writeBytes(bytes)
+    }
+}

@@ -1,8 +1,18 @@
 package com.example.androidmotty.usb
 
-import kotlinx.coroutines.launch
+import com.example.androidmotty.data.api.DownloadedFirmwareAssets
+import com.example.androidmotty.data.api.FirmwareSegmentAsset
+import com.example.androidmotty.data.api.TunnelClient
+import com.example.androidmotty.data.api.TunnelConnection
+import com.example.androidmotty.data.api.TunnelEvent
+import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
+import com.example.androidmotty.feature.projects.ProjectSummary
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.yield
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,7 +20,7 @@ import org.junit.Test
 
 class MonitorSessionRuntimeTest {
     @Test
-    fun `connect requests permission opens connection and appends logs`() = runTest {
+    fun `connect monitor requests permission opens connection and appends logs`() = runTest {
         val device = UsbSerialDevice(
             deviceId = "usb-1",
             displayName = "BL616 Demo Board",
@@ -18,68 +28,115 @@ class MonitorSessionRuntimeTest {
             productId = 0x7523,
             hasPermission = false
         )
+        val connection = FakeSerialConnection()
         val runtime = MonitorSessionRuntime(
-            manager = object : UsbSerialManager {
-                override suspend fun discoverDevices(): List<UsbSerialDevice> = listOf(device)
-
-                override suspend fun requestPermission(device: UsbSerialDevice): Boolean = true
-
-                override suspend fun open(device: UsbSerialDevice, baudRate: Int): SerialConnection {
-                    return object : SerialConnection {
-                        private var reads = 0
-
-                        override suspend fun read(): ByteArray? {
-                            reads += 1
-                            return if (reads == 1) "boot ok".encodeToByteArray() else null
-                        }
-
-                        override suspend fun write(bytes: ByteArray) = Unit
-
-                        override fun close() = Unit
-                    }
-                }
-            }
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            runtimeScope = this,
+            reconnectDelayMs = 0
         )
 
         runtime.refreshDevices()
-        runtime.connect(device, baudRate = 2_000_000)
+        runtime.connectMonitor(device, baudRate = 2_000_000)
+        connection.enqueueRead("boot ok".encodeToByteArray())
+        advanceUntilIdle()
 
         val state = runtime.state
-        assertEquals(MonitorConnectionState.Disconnected, state.connectionState)
+        assertEquals(MonitorConnectionState.Monitoring, state.connectionState)
+        assertEquals(SessionOwner.Monitor, state.owner)
         assertEquals(listOf("BL616 Demo Board"), state.availableDevices.map { it.displayName })
         assertTrue(state.logs.any { it.contains("boot ok") })
+
+        runtime.disconnectAndAwait()
     }
 
     @Test
-    fun `connect surfaces permission denial`() = runTest {
+    fun `connect tunnel owns serial session and bridges bytes both directions`() = runTest {
         val device = UsbSerialDevice(
             deviceId = "usb-1",
-            displayName = "Denied Board",
+            displayName = "Tunnel Board",
             vendorId = 1,
             productId = 2,
-            hasPermission = false
+            hasPermission = true
         )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
         val runtime = MonitorSessionRuntime(
-            manager = object : UsbSerialManager {
-                override suspend fun discoverDevices(): List<UsbSerialDevice> = listOf(device)
-
-                override suspend fun requestPermission(device: UsbSerialDevice): Boolean = false
-
-                override suspend fun open(device: UsbSerialDevice, baudRate: Int): SerialConnection {
-                    error("should not open")
-                }
-            }
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(serial)
+            ),
+            tunnelClient = FakeTunnelClient(tunnel),
+            runtimeScope = this,
+            reconnectDelayMs = 0
         )
 
-        runtime.connect(device, baudRate = 115200)
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
 
-        assertEquals(MonitorConnectionState.Error, runtime.state.connectionState)
-        assertEquals("USB permission denied", runtime.state.errorMessage)
+        serial.enqueueRead("serial->ws".encodeToByteArray())
+        tunnel.emit(TunnelEvent.BytesReceived("ws->serial".encodeToByteArray()))
+        advanceUntilIdle()
+
+        assertEquals(MonitorConnectionState.Tunneling, runtime.state.connectionState)
+        assertEquals(SessionOwner.Tunnel, runtime.state.owner)
+        assertArrayEquals("serial->ws".encodeToByteArray(), tunnel.sent.single())
+        assertArrayEquals("ws->serial".encodeToByteArray(), serial.writes.single())
+
+        runtime.disconnectAndAwait()
+        assertTrue(serial.closed)
+        assertTrue(tunnel.closed)
     }
 
     @Test
-    fun `disconnect closes active connection`() = runTest {
-        var closed = false
+    fun `tunnel failure reconnects while owner remains tunnel`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Reconnect Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val firstSerial = FakeSerialConnection()
+        val secondSerial = FakeSerialConnection()
+        val firstTunnel = FakeTunnelConnection()
+        val secondTunnel = FakeTunnelConnection()
+        val tunnelClient = FakeTunnelClient(firstTunnel, secondTunnel)
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(firstSerial, secondSerial)
+            ),
+            tunnelClient = tunnelClient,
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
+
+        firstTunnel.emit(TunnelEvent.Closed(1006, "link lost"))
+        advanceUntilIdle()
+
+        assertEquals(2, tunnelClient.connectCalls.size)
+        assertTrue(firstSerial.closed)
+        assertTrue(firstTunnel.closed)
+        assertEquals(MonitorConnectionState.Tunneling, runtime.state.connectionState)
+        assertEquals(SessionOwner.Tunnel, runtime.state.owner)
+
+        runtime.disconnectAndAwait()
+        assertTrue(secondSerial.closed)
+        assertTrue(secondTunnel.closed)
+    }
+
+    @Test
+    fun `disconnect closes active session resources`() = runTest {
         val device = UsbSerialDevice(
             deviceId = "usb-1",
             displayName = "Loopback Board",
@@ -87,37 +144,236 @@ class MonitorSessionRuntimeTest {
             productId = 2,
             hasPermission = true
         )
+        val connection = FakeSerialConnection()
         val runtime = MonitorSessionRuntime(
-            manager = object : UsbSerialManager {
-                override suspend fun discoverDevices(): List<UsbSerialDevice> = listOf(device)
-
-                override suspend fun requestPermission(device: UsbSerialDevice): Boolean = true
-
-                override suspend fun open(device: UsbSerialDevice, baudRate: Int): SerialConnection {
-                    return object : SerialConnection {
-                        override suspend fun read(): ByteArray? {
-                            yield()
-                            return if (closed) null else ByteArray(0)
-                        }
-
-                        override suspend fun write(bytes: ByteArray) = Unit
-
-                        override fun close() {
-                            closed = true
-                        }
-                    }
-                }
-            }
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            runtimeScope = this,
+            reconnectDelayMs = 0
         )
 
-        val job = backgroundScope.launch { runtime.connect(device, 115200) }
-        kotlinx.coroutines.yield()
+        runtime.connectMonitor(device, 115200)
+        advanceUntilIdle()
+        runtime.disconnectAndAwait()
 
-        runtime.disconnect()
-        job.join()
-
-        assertTrue(closed)
+        assertTrue(connection.closed)
         assertEquals(MonitorConnectionState.Disconnected, runtime.state.connectionState)
+        assertEquals(SessionOwner.None, runtime.state.owner)
         assertFalse(runtime.state.logs.isNotEmpty())
     }
+
+    @Test
+    fun `start flash owns session and reports progress`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "BL616 Flash Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val connection = FakeSerialConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            firmwareArtifactSource = FakeFirmwareArtifactSource(),
+            flashProgrammer = FakeFlashProgrammer(),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.startFlash(
+            device = device,
+            baseUrl = "http://192.168.3.246:8765",
+            project = demoProject(),
+            baudRate = 2_000_000
+        )
+        advanceUntilIdle()
+
+        assertEquals(SessionOwner.None, runtime.state.owner)
+        assertEquals(MonitorConnectionState.Disconnected, runtime.state.connectionState)
+        assertEquals("write", runtime.state.flashProgress?.phase)
+        assertEquals(100, runtime.state.flashProgress?.percent)
+        assertTrue(runtime.state.logs.any { it.contains("flash ok") })
+        assertTrue(runtime.state.logs.any { it.contains("done") })
+    }
+
+    @Test
+    fun `cancel flash aborts programmer and returns to disconnected`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "BL616 Flash Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val connection = FakeSerialConnection()
+        val programmer = FakeFlashProgrammer(blockCompletion = true)
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            firmwareArtifactSource = FakeFirmwareArtifactSource(),
+            flashProgrammer = programmer,
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.startFlash(
+            device = device,
+            baseUrl = "http://192.168.3.246:8765",
+            project = demoProject(),
+            baudRate = 2_000_000
+        )
+        advanceUntilIdle()
+        runtime.cancelFlash()
+        advanceUntilIdle()
+
+        assertTrue(programmer.aborted)
+        assertTrue(connection.closed)
+        assertEquals(SessionOwner.None, runtime.state.owner)
+        assertEquals(MonitorConnectionState.Disconnected, runtime.state.connectionState)
+    }
+}
+
+private class FakeUsbSerialManager(
+    private val devices: List<UsbSerialDevice>,
+    private val permissionGranted: Boolean,
+    private val openedConnections: MutableList<FakeSerialConnection>
+) : UsbSerialManager {
+    override suspend fun discoverDevices(): List<UsbSerialDevice> = devices
+
+    override suspend fun requestPermission(device: UsbSerialDevice): Boolean = permissionGranted
+
+    override suspend fun open(device: UsbSerialDevice, baudRate: Int): SerialConnection {
+        return openedConnections.removeAt(0)
+    }
+}
+
+private class FakeSerialConnection : SerialConnection {
+    private val reads = Channel<ByteArray?>(Channel.UNLIMITED)
+    val writes = mutableListOf<ByteArray>()
+    var closed = false
+        private set
+
+    fun enqueueRead(bytes: ByteArray?) {
+        reads.trySend(bytes)
+    }
+
+    override suspend fun read(): ByteArray? {
+        return reads.receiveCatching().getOrNull()
+    }
+
+    override suspend fun write(bytes: ByteArray) {
+        writes += bytes
+    }
+
+    override suspend fun setParameters(baudRate: Int) = Unit
+
+    override suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) = Unit
+
+    override fun close() {
+        closed = true
+        reads.close()
+    }
+}
+
+private class FakeTunnelClient(vararg connections: FakeTunnelConnection) : TunnelClient {
+    private val queue = ArrayDeque(connections.toList())
+    val connectCalls = mutableListOf<String>()
+
+    override suspend fun connect(baseUrl: String): TunnelConnection {
+        connectCalls += baseUrl
+        return queue.removeFirstOrNull() ?: FakeTunnelConnection()
+    }
+}
+
+private class FakeTunnelConnection : TunnelConnection {
+    private val mutableEvents = MutableSharedFlow<TunnelEvent>(replay = 1, extraBufferCapacity = 16)
+    val sent = mutableListOf<ByteArray>()
+    var closed = false
+        private set
+
+    override val events = mutableEvents.asSharedFlow()
+
+    fun emit(event: TunnelEvent) {
+        mutableEvents.tryEmit(event)
+    }
+
+    override suspend fun send(bytes: ByteArray): Boolean {
+        sent += bytes
+        return true
+    }
+
+    override fun close() {
+        closed = true
+    }
+}
+
+private class FakeFirmwareArtifactSource : FirmwareArtifactSource {
+    override suspend fun download(baseUrl: String, project: ProjectSummary): DownloadedFirmwareAssets {
+        return DownloadedFirmwareAssets(
+            projectId = project.id,
+            chip = project.chip,
+            segments = listOf(FirmwareSegmentAsset("Application", 0x010000, byteArrayOf(0x01, 0x02))),
+            flashPara = byteArrayOf(0x55)
+        )
+    }
+}
+
+private class FakeFlashProgrammer(
+    private val blockCompletion: Boolean = false
+) : FlashProgrammer {
+    var aborted = false
+        private set
+
+    override suspend fun flash(
+        connection: SerialConnection,
+        assets: DownloadedFirmwareAssets,
+        eraseMode: String,
+        baudRate: Int,
+        emit: (FlashEvent) -> Unit
+    ): FlashResult {
+        emit(FlashEvent.Log("flash ok"))
+        emit(FlashEvent.Progress("write", 100))
+        if (blockCompletion) {
+            while (!aborted) {
+                kotlinx.coroutines.yield()
+            }
+            throw FlashException(FlashErrorCode.Aborted, "aborted")
+        }
+        return FlashResult(chip = "bl616", flashId = "123456", sha256Match = null, elapsedMs = 1500)
+    }
+
+    override fun abort() {
+        aborted = true
+    }
+}
+
+private fun demoProject(): ProjectSummary {
+    return ProjectSummary(
+        id = "webesp",
+        name = "WebESP",
+        chip = "bl616",
+        erase = "segment",
+        baudRate = 2_000_000,
+        firmware = listOf(
+            ProjectFirmwareSummary(
+                name = "Application",
+                file = "webesp_bl616.bin",
+                addr = "0x010000"
+            )
+        ),
+        firmwareCount = 1
+    )
 }

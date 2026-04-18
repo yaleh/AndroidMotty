@@ -147,6 +147,19 @@ private class Mik3ySerialConnection(
         if (!closed) port.write(bytes, 250)
     }
 
+    override suspend fun setParameters(baudRate: Int) = withContext(Dispatchers.IO) {
+        if (!closed) {
+            port.setParameters(baudRate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
+        }
+    }
+
+    override suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) = withContext(Dispatchers.IO) {
+        if (!closed) {
+            port.setDTR(dataTerminalReady)
+            port.setRTS(requestToSend)
+        }
+    }
+
     override fun close() {
         closed = true
         runCatching { port.close() }

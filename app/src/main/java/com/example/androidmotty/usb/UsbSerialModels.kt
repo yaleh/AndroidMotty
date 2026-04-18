@@ -13,6 +13,10 @@ interface SerialConnection {
 
     suspend fun write(bytes: ByteArray)
 
+    suspend fun setParameters(baudRate: Int) = Unit
+
+    suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) = Unit
+
     fun close()
 }
 
@@ -24,10 +28,20 @@ interface UsbSerialManager {
     suspend fun open(device: UsbSerialDevice, baudRate: Int): SerialConnection
 }
 
+enum class SessionOwner {
+    None,
+    Monitor,
+    Tunnel,
+    Flash
+}
+
 enum class MonitorConnectionState {
     Idle,
     Connecting,
     Monitoring,
+    Tunneling,
+    Flashing,
+    ReconnectingTunnel,
     Disconnected,
     Error
 }
@@ -35,6 +49,8 @@ enum class MonitorConnectionState {
 data class MonitorSessionState(
     val availableDevices: List<UsbSerialDevice> = emptyList(),
     val connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
+    val owner: SessionOwner = SessionOwner.None,
     val logs: List<String> = emptyList(),
+    val flashProgress: FlashProgress? = null,
     val errorMessage: String? = null
 )

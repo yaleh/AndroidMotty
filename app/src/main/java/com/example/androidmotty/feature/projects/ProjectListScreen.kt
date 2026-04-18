@@ -32,7 +32,14 @@ data class ProjectSummary(
     val chip: String,
     val erase: String,
     val baudRate: Int,
+    val firmware: List<ProjectFirmwareSummary>,
     val firmwareCount: Int
+)
+
+data class ProjectFirmwareSummary(
+    val name: String,
+    val file: String,
+    val addr: String
 )
 
 data class ProjectListUiState(

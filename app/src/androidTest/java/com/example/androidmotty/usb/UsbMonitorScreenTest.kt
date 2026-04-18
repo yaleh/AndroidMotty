@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import com.example.androidmotty.feature.projects.ProjectListUiState
 import com.example.androidmotty.feature.monitor.UsbMonitorScreen
 import org.junit.Rule
 import org.junit.Test
@@ -20,7 +21,13 @@ class UsbMonitorScreenTest {
                 onBack = {},
                 onRefresh = {},
                 onConnect = { _ -> },
-                onDisconnect = {}
+                onConnectTunnel = { _ -> },
+                onDisconnect = {},
+                projectState = ProjectListUiState(isLoading = false),
+                selectedProjectId = null,
+                onSelectProject = {},
+                onStartFlash = { _ -> },
+                onCancelFlash = {}
             )
         }
 
@@ -40,7 +47,13 @@ class UsbMonitorScreenTest {
                 onBack = {},
                 onRefresh = {},
                 onConnect = { _ -> },
-                onDisconnect = {}
+                onConnectTunnel = { _ -> },
+                onDisconnect = {},
+                projectState = ProjectListUiState(isLoading = false),
+                selectedProjectId = null,
+                onSelectProject = {},
+                onStartFlash = { _ -> },
+                onCancelFlash = {}
             )
         }
 

@@ -42,6 +42,13 @@ class ProjectRepositoryTest {
                 chip = "bl616",
                 erase = "segment",
                 baudRate = 2_000_000,
+                firmware = listOf(
+                    ProjectFirmwareSummary(
+                        name = "Application",
+                        file = "webesp_bl616.bin",
+                        addr = "0x010000"
+                    )
+                ),
                 firmwareCount = 1
             ),
             projects.single()
