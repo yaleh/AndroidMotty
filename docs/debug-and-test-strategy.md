@@ -3,6 +3,12 @@
 Date: 2026-04-18
 Scope: repository-local debugging and testing strategy for `AndroidMotty`
 
+## Verified Environment
+
+- use `adb` from the local Android SDK only: [`C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe`](C:/Users/calvi/AppData/Local/Android/Sdk/platform-tools/adb.exe)
+- do not mix ADB binaries from backup, downloads, or other toolchains in the same session
+- if wireless debugging looks inconsistent, restart the ADB server with that same SDK `adb.exe` before reconnecting
+
 ## Goal
 
 This project should prefer semantic, scriptable, repeatable validation over fragile coordinate tapping.
@@ -25,15 +31,20 @@ The repository already has a usable testing base:
 - instrumentation plus UI Automator usage in [`TunnelFlowInstrumentedTest.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/androidTest/java/com/example/androidmotty/feature/monitor/TunnelFlowInstrumentedTest.kt)
 - device-state observation via `dumpsys usb` in [`AndroidUsbSerialManagerInstrumentedTest.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/androidTest/java/com/example/androidmotty/usb/AndroidUsbSerialManagerInstrumentedTest.kt)
 
-The repository does not yet have semantic debug entrypoints for direct business actions:
+The repository now has a first semantic debug-entrypoint layer:
 
-- no deep link to jump into `monitor`
-- no debug-only activity
-- no debug broadcast receiver
-- no debug service entrypoint
-- no explicit intent contract in [`MainActivity.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/MainActivity.kt) or [`AppShell.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/app/AppShell.kt)
+- explicit debug extras handled by [`MainActivity.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/MainActivity.kt) through [`DebugLaunchRequest.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/app/DebugLaunchRequest.kt)
+- debug route/base-URL resolution in [`AppShell.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/app/AppShell.kt)
+- debug-only deep-link exposure in [`app/src/debug/AndroidManifest.xml`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/debug/AndroidManifest.xml)
+- debug-only broadcast receiver in [`DebugCommandReceiver.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/debug/java/com/example/androidmotty/app/DebugCommandReceiver.kt)
+- route and monitor diagnostics in [`DebugDiagnostics.kt`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/app/DebugDiagnostics.kt)
 
-That means current automated flows still depend on navigating through the UI route stack even when the real target is only `UsbMonitorScreen`.
+The repository still does not have:
+
+- a debug-only activity dedicated to a single screen
+- a debug service entrypoint
+
+That means route/setup semantics are now scriptable without UI tapping, while screen-specific runtime behavior should still be validated through instrumentation, UI Automator, and real device runtime checks.
 
 ## Recommended Method By Need
 
@@ -118,35 +129,35 @@ Rule:
 
 ### 4. Direct Business Triggering
 
-This is the missing capability that should be added next.
+This capability now exists in a narrow, repository-specific form.
 
-For this project, the most useful new debug entrypoints would be:
+Supported entrypoints:
 
-1. debug deep link into `config`, `projects`, or `monitor`
-2. debug intent extras to preselect route and base URL
-3. debug broadcast receiver for actions such as:
-   - open monitor route
-   - set service URL
-   - request monitor ownership
-   - dump current runtime state
-4. optional debug-only activity that hosts `UsbMonitorScreen` directly
+1. debug extras on `MainActivity`
+2. debug deep link into `config`, `projects`, or `monitor`
+3. debug broadcast receiver for route launch and diagnostics
 
 Why this matters:
 
-- current UI automation spends time reopening the app and navigating through `Projects`
-- many test scenarios only need `UsbMonitorScreen` with known prerequisites
-- semantic entrypoints would let tests and manual debug scripts express business intent directly
+- instrumentation no longer has to replay the full `Projects -> Open USB monitor` path just to reach the monitor route
+- host-driven scripts can express route intent directly
+- diagnostics can dump the last observed route/base-URL source/monitor state without screen scraping first
 
-Recommended examples for future implementation:
+Verified command shapes:
 
 ```powershell
 adb shell am start -n com.example.androidmotty/.MainActivity --es debug_route monitor
-adb shell am start -a android.intent.action.VIEW -d "androidmotty://monitor?baseUrl=http://192.168.3.246:8765"
-adb shell am broadcast -a com.example.androidmotty.DEBUG_SET_BASE_URL --es base_url http://192.168.3.246:8765
-adb shell am broadcast -a com.example.androidmotty.DEBUG_DUMP_MONITOR_STATE
+adb shell am start -a android.intent.action.VIEW -d "androidmotty://debug/launch?route=monitor"
+adb shell am broadcast -a com.example.androidmotty.debug.SET_ROUTE --es debug_route monitor
+adb shell am broadcast -a com.example.androidmotty.debug.DUMP_STATE --es debug_route monitor
 ```
 
-These commands are not available yet in the current app. They are recommended additions.
+Notes:
+
+- for deep-link `baseUrl` query parameters, URL-encode the value
+- when invoking a deep link through `adb shell am start`, remember the device-side shell will also parse `&`
+- for multi-parameter deep links, either escape the separator carefully for the remote shell or prefer the explicit `MainActivity` extras path for `debug_base_url`
+- the broadcast receiver is best treated as setup/diagnostic tooling, not as a general-purpose remote-control API
 
 ### 5. Observation And Diagnosis
 
@@ -246,15 +257,25 @@ $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
 ### Launch And Install
 
 ```powershell
-& 'C:\Users\calvi\SynologyDrive\pc_backup\Downloads\platform-tools\adb.exe' devices -l
-& 'C:\Users\calvi\SynologyDrive\pc_backup\Downloads\platform-tools\adb.exe' -s <device> install -r .\app\build\outputs\apk\debug\app-debug.apk
-& 'C:\Users\calvi\SynologyDrive\pc_backup\Downloads\platform-tools\adb.exe' -s <device> shell am start -W -n com.example.androidmotty/.MainActivity
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' devices -l
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> install -r .\app\build\outputs\apk\debug\app-debug.apk
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am start -W -n com.example.androidmotty/.MainActivity
+```
+
+### Semantic Launch And Diagnostics
+
+```powershell
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am start -W -n com.example.androidmotty/.MainActivity --es debug_route monitor
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am start -W -n com.example.androidmotty/.MainActivity --es debug_route projects --es debug_base_url http://transformer.jx.lrfz.com:8765
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am start -W -a android.intent.action.VIEW -d "androidmotty://debug/launch?route=projects"
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am broadcast -a com.example.androidmotty.debug.DUMP_STATE -n com.example.androidmotty/.app.DebugCommandReceiver --es debug_route monitor
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> logcat -d -s AndroidMottyDebug
 ```
 
 ### Run A Single Instrumentation Test
 
 ```powershell
-& 'C:\Users\calvi\SynologyDrive\pc_backup\Downloads\platform-tools\adb.exe' -s <device> shell am instrument -w `
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am instrument -w `
   -e class com.example.androidmotty.feature.monitor.TunnelFlowInstrumentedTest#monitorScreenShowsTunnelAndFlashControls `
   com.example.androidmotty.test/androidx.test.runner.AndroidJUnitRunner
 ```
@@ -262,20 +283,19 @@ $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
 ### Observe Current Device State
 
 ```powershell
-& 'C:\Users\calvi\SynologyDrive\pc_backup\Downloads\platform-tools\adb.exe' -s <device> shell dumpsys activity activities
-& 'C:\Users\calvi\SynologyDrive\pc_backup\Downloads\platform-tools\adb.exe' -s <device> shell dumpsys usb
-& 'C:\Users\calvi\SynologyDrive\pc_backup\Downloads\platform-tools\adb.exe' -s <device> shell uiautomator dump /sdcard/window_dump.xml
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell dumpsys activity activities
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell dumpsys usb
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell uiautomator dump /sdcard/window_dump.xml
 ```
 
 ## Next Improvements To Implement
 
 These are the highest-value follow-up changes for the repository:
 
-1. add a debug-only route intent contract in `MainActivity` or `AppShell`
-2. add a debug-only broadcast receiver for service URL and route setup
-3. add structured log tags around monitor owner transitions and input send attempts
-4. add a small test utility layer for reusable UI Automator selectors
-5. stop writing new coordinate-based scripts once semantic selectors or debug entrypoints exist
+1. extend the deep-link contract to support URL-encoded `baseUrl` overrides more ergonomically in shell usage
+2. add a small test utility layer for reusable instrumentation/UI Automator helpers that consume the semantic entrypoints
+3. tighten diagnostics around screen transitions and session ownership changes as new features land
+4. stop writing new coordinate-based scripts once semantic selectors or debug entrypoints exist
 
 ## Decision Rule
 

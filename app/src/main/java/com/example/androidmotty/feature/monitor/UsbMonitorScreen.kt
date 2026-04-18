@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.androidmotty.data.api.TunnelClient
+import com.example.androidmotty.app.DebugDiagnostics
 import com.example.androidmotty.feature.projects.ProjectDataSource
 import com.example.androidmotty.feature.projects.ProjectListPresenter
 import com.example.androidmotty.feature.projects.ProjectListUiState
@@ -70,6 +71,13 @@ fun UsbMonitorScreen(
         if (selectedProjectId == null || projectState.projects.none { it.id == selectedProjectId }) {
             selectedProjectId = projectState.projects.firstOrNull()?.id
         }
+    }
+
+    LaunchedEffect(state.owner, state.connectionState) {
+        DebugDiagnostics.updateMonitorState(
+            owner = state.owner.name,
+            connectionState = state.connectionState.name
+        )
     }
 
     val selectedProject = projectState.projects.firstOrNull { it.id == selectedProjectId }

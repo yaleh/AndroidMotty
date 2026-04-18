@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.androidmotty.data.api.CachedFirmwareArtifactSource
 import com.example.androidmotty.data.api.FileBinaryAssetCache
@@ -34,20 +36,38 @@ import com.example.androidmotty.usb.AndroidUsbSerialManager
 import okhttp3.OkHttpClient
 
 object AppShell {
-    fun startDestination(baseUrl: String?): String {
+    fun startDestination(baseUrl: String?, debugLaunchRequest: DebugLaunchRequest = DebugLaunchRequest()): String {
+        debugLaunchRequest.route?.let { return it }
         return if (baseUrl.isNullOrBlank()) {
             AppDestination.Config.route
         } else {
             AppDestination.Projects.route
         }
     }
+
+    fun effectiveBaseUrl(
+        persistedBaseUrl: String?,
+        debugLaunchRequest: DebugLaunchRequest = DebugLaunchRequest()
+    ): String? = debugLaunchRequest.baseUrlOverride ?: persistedBaseUrl
 }
 
 @Composable
-fun AppShell(serviceConfigStore: ServiceConfigStore) {
+fun AppShell(
+    serviceConfigStore: ServiceConfigStore,
+    debugLaunchRequest: DebugLaunchRequest = DebugLaunchRequest()
+) {
     val navController = rememberNavController()
+    val navBackStackEntry = navController.currentBackStackEntryAsState()
     val context = LocalContext.current
-    val currentBaseUrl = remember { mutableStateOf(serviceConfigStore.loadBaseUrl()) }
+    val persistedBaseUrl = remember { mutableStateOf(serviceConfigStore.loadBaseUrl()) }
+    val currentBaseUrl = remember {
+        mutableStateOf(
+            AppShell.effectiveBaseUrl(
+                persistedBaseUrl = persistedBaseUrl.value,
+                debugLaunchRequest = debugLaunchRequest
+            )
+        )
+    }
     val httpClient = remember { OkHttpClient() }
     val projectRepository = remember {
         ProjectRepository(api = HttpMottyApi(client = httpClient))
@@ -63,16 +83,48 @@ fun AppShell(serviceConfigStore: ServiceConfigStore) {
         )
     }
     val flashProgrammer = remember { Bl61xFlashProgrammer() }
+    val effectiveBaseUrlSource = if (debugLaunchRequest.baseUrlOverride != null) {
+        "debug_override"
+    } else {
+        "persisted"
+    }
+
+    LaunchedEffect(
+        debugLaunchRequest.route,
+        debugLaunchRequest.baseUrlOverride,
+        persistedBaseUrl.value
+    ) {
+        currentBaseUrl.value = AppShell.effectiveBaseUrl(
+            persistedBaseUrl = persistedBaseUrl.value,
+            debugLaunchRequest = debugLaunchRequest
+        )
+        debugLaunchRequest.route?.let { route ->
+            if (navController.currentDestination?.route != route) {
+                navController.navigate(route) {
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(navBackStackEntry.value?.destination?.route, currentBaseUrl.value, effectiveBaseUrlSource) {
+        DebugDiagnostics.updateRoute(
+            currentRoute = navBackStackEntry.value?.destination?.route,
+            effectiveBaseUrl = currentBaseUrl.value,
+            effectiveBaseUrlSource = effectiveBaseUrlSource
+        )
+    }
 
     NavHost(
         navController = navController,
-        startDestination = AppShell.startDestination(currentBaseUrl.value)
+        startDestination = AppShell.startDestination(currentBaseUrl.value, debugLaunchRequest)
     ) {
         composable(AppDestination.Config.route) {
             ServiceConfigRoute(
                 initialValue = currentBaseUrl.value.orEmpty(),
                 onSave = { baseUrl ->
                     serviceConfigStore.saveBaseUrl(baseUrl)
+                    persistedBaseUrl.value = baseUrl
                     currentBaseUrl.value = baseUrl
                     navController.navigate(AppDestination.Projects.route) {
                         popUpTo(AppDestination.Config.route) { inclusive = true }

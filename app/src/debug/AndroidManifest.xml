@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <activity android:name="com.example.androidmotty.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="androidmotty"
+                    android:host="debug"
+                    android:pathPrefix="/launch" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".app.DebugCommandReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.example.androidmotty.debug.SET_ROUTE" />
+                <action android:name="com.example.androidmotty.debug.DUMP_STATE" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

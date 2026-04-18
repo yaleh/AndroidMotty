@@ -45,6 +45,14 @@ $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
 
 This avoids a common failure mode where `java` on `PATH` points to a JRE instead of a full JDK-capable runtime for Gradle.
 
+For ADB, use the Android SDK copy consistently within a session:
+
+```powershell
+$adb='C:\Users\<user>\AppData\Local\Android\Sdk\platform-tools\adb.exe'
+```
+
+Do not mix this with other `adb.exe` copies from download folders or backups. When wireless debugging behaves inconsistently, restart the server with that same SDK `adb.exe`.
+
 ## Standard Codex Development Loop
 
 ### 1. Inspect local context first
