@@ -46,11 +46,20 @@ enum class MonitorConnectionState {
     Error
 }
 
+enum class MonitorLineEnding(val suffix: String) {
+    None(""),
+    LF("\n"),
+    CRLF("\r\n")
+}
+
 data class MonitorSessionState(
     val availableDevices: List<UsbSerialDevice> = emptyList(),
     val connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
     val owner: SessionOwner = SessionOwner.None,
     val logs: List<String> = emptyList(),
+    val monitorLineEnding: MonitorLineEnding = MonitorLineEnding.LF,
+    val canSendMonitorInput: Boolean = false,
+    val lastMonitorSendError: String? = null,
     val flashProgress: FlashProgress? = null,
     val errorMessage: String? = null
 )

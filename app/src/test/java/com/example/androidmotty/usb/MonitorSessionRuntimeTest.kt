@@ -167,6 +167,108 @@ class MonitorSessionRuntimeTest {
     }
 
     @Test
+    fun `send monitor input writes bytes with configured line ending while monitor owns session`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Shell Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val connection = FakeSerialConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectMonitor(device, 115200)
+        advanceUntilIdle()
+        runtime.setMonitorLineEnding(MonitorLineEnding.CRLF)
+        runtime.sendMonitorInput("help")
+        advanceUntilIdle()
+
+        assertTrue(runtime.state.canSendMonitorInput)
+        assertEquals(MonitorLineEnding.CRLF, runtime.state.monitorLineEnding)
+        assertArrayEquals("help\r\n".encodeToByteArray(), connection.writes.single())
+        assertEquals(null, runtime.state.lastMonitorSendError)
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `send monitor input is rejected outside monitor ownership`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Tunnel Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(serial)
+            ),
+            tunnelClient = FakeTunnelClient(tunnel),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
+        runtime.sendMonitorInput("help")
+        advanceUntilIdle()
+
+        assertFalse(runtime.state.canSendMonitorInput)
+        assertEquals("Monitor input is only available while monitor mode owns the session", runtime.state.lastMonitorSendError)
+        assertTrue(serial.writes.isEmpty())
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `send monitor input without line ending writes raw bytes`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Shell Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val connection = FakeSerialConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectMonitor(device, 115200)
+        advanceUntilIdle()
+        runtime.setMonitorLineEnding(MonitorLineEnding.None)
+        runtime.sendMonitorInput("status")
+        advanceUntilIdle()
+
+        assertArrayEquals("status".encodeToByteArray(), connection.writes.single())
+        assertEquals(MonitorLineEnding.None, runtime.state.monitorLineEnding)
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
     fun `start flash owns session and reports progress`() = runTest {
         val device = UsbSerialDevice(
             deviceId = "usb-1",

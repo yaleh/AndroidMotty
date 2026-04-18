@@ -5,12 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -31,6 +32,7 @@ import com.example.androidmotty.feature.projects.ProjectSummary
 import com.example.androidmotty.usb.FirmwareArtifactSource
 import com.example.androidmotty.usb.FlashProgrammer
 import com.example.androidmotty.usb.MonitorConnectionState
+import com.example.androidmotty.usb.MonitorLineEnding
 import com.example.androidmotty.usb.MonitorSessionRuntime
 import com.example.androidmotty.usb.MonitorSessionState
 import com.example.androidmotty.usb.SessionOwner
@@ -104,7 +106,15 @@ fun UsbMonitorScreen(
                 runtime.startFlash(device, baseUrl, project, baudRate = project.baudRate)
             }
         },
-        onCancelFlash = { runtime.cancelFlash() }
+        onCancelFlash = { runtime.cancelFlash() },
+        onSendMonitorInput = { text ->
+            scope.launch {
+                runtime.sendMonitorInput(text)
+            }
+        },
+        onSetMonitorLineEnding = { lineEnding ->
+            runtime.setMonitorLineEnding(lineEnding)
+        }
     )
 }
 
@@ -120,11 +130,16 @@ fun UsbMonitorScreen(
     selectedProjectId: String?,
     onSelectProject: (ProjectSummary) -> Unit,
     onStartFlash: (UsbSerialDevice) -> Unit,
-    onCancelFlash: () -> Unit
+    onCancelFlash: () -> Unit,
+    onSendMonitorInput: (String) -> Unit,
+    onSetMonitorLineEnding: (MonitorLineEnding) -> Unit
 ) {
+    var monitorInputDraft by remember { mutableStateOf("") }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -157,11 +172,10 @@ fun UsbMonitorScreen(
         if (state.availableDevices.isEmpty()) {
             Text("No USB serial devices found. Attach an OTG serial adapter and refresh.")
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f, fill = false),
+            Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(state.availableDevices, key = { it.deviceId }) { device ->
+                state.availableDevices.forEach { device ->
                     UsbDeviceCard(
                         device = device,
                         owner = state.owner,
@@ -173,22 +187,94 @@ fun UsbMonitorScreen(
                 }
             }
         }
-        FlashSection(
+        MonitorInputSection(
             state = state,
-            projectState = projectState,
-            selectedProjectId = selectedProjectId,
-            onSelectProject = onSelectProject,
-            onCancelFlash = onCancelFlash
+            draft = monitorInputDraft,
+            onDraftChange = { monitorInputDraft = it },
+            onSend = {
+                onSendMonitorInput(monitorInputDraft)
+                monitorInputDraft = ""
+            },
+            onSetLineEnding = onSetMonitorLineEnding
         )
+        if (state.owner != SessionOwner.Monitor) {
+            FlashSection(
+                state = state,
+                projectState = projectState,
+                selectedProjectId = selectedProjectId,
+                onSelectProject = onSelectProject,
+                onCancelFlash = onCancelFlash
+            )
+        }
         Text(text = "Monitor Log", style = MaterialTheme.typography.titleMedium)
         if (state.logs.isEmpty()) {
             Text("No serial output yet.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.logs) { line ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.logs.forEach { line ->
                     Text(line)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MonitorInputSection(
+    state: MonitorSessionState,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onSetLineEnding: (MonitorLineEnding) -> Unit
+) {
+    val controlsEnabled = state.canSendMonitorInput
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text = "Interactive Monitor", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = draft,
+            onValueChange = onDraftChange,
+            enabled = controlsEnabled,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Shell input") }
+        )
+        state.lastMonitorSendError?.takeIf { it.isNotBlank() }?.let { error ->
+            Text(
+                text = error,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Line ending: ${state.monitorLineEnding.name}")
+            OutlinedButton(
+                onClick = { onSetLineEnding(MonitorLineEnding.None) },
+                enabled = controlsEnabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("No line ending")
+            }
+            OutlinedButton(
+                onClick = { onSetLineEnding(MonitorLineEnding.LF) },
+                enabled = controlsEnabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("LF")
+            }
+            OutlinedButton(
+                onClick = { onSetLineEnding(MonitorLineEnding.CRLF) },
+                enabled = controlsEnabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("CRLF")
+            }
+        }
+        Button(
+            onClick = onSend,
+            enabled = controlsEnabled && draft.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Send")
         }
     }
 }
@@ -273,8 +359,8 @@ private fun FlashSection(
             )
             projectState.projects.isEmpty() -> Text("No projects available for flashing.")
             else -> {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(projectState.projects, key = { it.id }) { project ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    projectState.projects.forEach { project ->
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.padding(16.dp),

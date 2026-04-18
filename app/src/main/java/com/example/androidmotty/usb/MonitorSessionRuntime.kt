@@ -46,7 +46,8 @@ class MonitorSessionRuntime(
     suspend fun refreshDevices() {
         state = state.copy(
             availableDevices = manager.discoverDevices(),
-            errorMessage = null
+            errorMessage = null,
+            lastMonitorSendError = null
         )
     }
 
@@ -61,6 +62,8 @@ class MonitorSessionRuntime(
             state = state.copy(
                 connectionState = MonitorConnectionState.Connecting,
                 owner = SessionOwner.Monitor,
+                canSendMonitorInput = false,
+                lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = null
             )
@@ -70,6 +73,8 @@ class MonitorSessionRuntime(
             state = state.copy(
                 connectionState = MonitorConnectionState.Monitoring,
                 owner = SessionOwner.Monitor,
+                canSendMonitorInput = true,
+                lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = null
             )
@@ -86,6 +91,8 @@ class MonitorSessionRuntime(
             state = state.copy(
                 connectionState = MonitorConnectionState.Connecting,
                 owner = SessionOwner.Tunnel,
+                canSendMonitorInput = false,
+                lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = null
             )
@@ -96,6 +103,8 @@ class MonitorSessionRuntime(
             state = state.copy(
                 connectionState = MonitorConnectionState.Tunneling,
                 owner = SessionOwner.Tunnel,
+                canSendMonitorInput = false,
+                lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = null
             )
@@ -117,6 +126,8 @@ class MonitorSessionRuntime(
             state = state.copy(
                 connectionState = MonitorConnectionState.Connecting,
                 owner = SessionOwner.Flash,
+                canSendMonitorInput = false,
+                lastMonitorSendError = null,
                 flashProgress = FlashProgress("download", 0),
                 errorMessage = null
             )
@@ -126,6 +137,8 @@ class MonitorSessionRuntime(
                     state = state.copy(
                         connectionState = MonitorConnectionState.Error,
                         owner = SessionOwner.None,
+                        canSendMonitorInput = false,
+                        lastMonitorSendError = null,
                         flashProgress = null,
                         errorMessage = error.message ?: "Artifact download failed"
                     )
@@ -137,6 +150,8 @@ class MonitorSessionRuntime(
             state = state.copy(
                 connectionState = MonitorConnectionState.Flashing,
                 owner = SessionOwner.Flash,
+                canSendMonitorInput = false,
+                lastMonitorSendError = null,
                 flashProgress = FlashProgress("connect", 0),
                 errorMessage = null
             )
@@ -164,9 +179,43 @@ class MonitorSessionRuntime(
             state = state.copy(
                 connectionState = MonitorConnectionState.Disconnected,
                 owner = SessionOwner.None,
+                canSendMonitorInput = false,
+                lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = null
             )
+        }
+    }
+
+    fun setMonitorLineEnding(lineEnding: MonitorLineEnding) {
+        state = state.copy(monitorLineEnding = lineEnding)
+    }
+
+    suspend fun sendMonitorInput(text: String) {
+        transitionMutex.withLock {
+            val connection = activeConnection
+            if (desiredOwner != SessionOwner.Monitor || state.owner != SessionOwner.Monitor || connection == null) {
+                state = state.copy(
+                    canSendMonitorInput = false,
+                    lastMonitorSendError = "Monitor input is only available while monitor mode owns the session"
+                )
+                return
+            }
+
+            runCatching {
+                val payload = buildMonitorInputPayload(text, state.monitorLineEnding)
+                connection.write(payload)
+            }.onSuccess {
+                state = state.copy(
+                    canSendMonitorInput = true,
+                    lastMonitorSendError = null
+                )
+            }.onFailure { error ->
+                state = state.copy(
+                    canSendMonitorInput = false,
+                    lastMonitorSendError = error.message ?: "Failed to send monitor input"
+                )
+            }
         }
     }
 
@@ -176,6 +225,8 @@ class MonitorSessionRuntime(
             state = state.copy(
                 connectionState = MonitorConnectionState.Error,
                 owner = SessionOwner.None,
+                canSendMonitorInput = false,
+                lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = "USB permission denied"
             )
@@ -188,6 +239,8 @@ class MonitorSessionRuntime(
                 state = state.copy(
                     connectionState = MonitorConnectionState.Error,
                     owner = SessionOwner.None,
+                    canSendMonitorInput = false,
+                    lastMonitorSendError = null,
                     flashProgress = null,
                     errorMessage = error.message ?: "USB session failed"
                 )
@@ -208,6 +261,8 @@ class MonitorSessionRuntime(
                 state = state.copy(
                     connectionState = MonitorConnectionState.Disconnected,
                     owner = SessionOwner.None,
+                    canSendMonitorInput = false,
+                    lastMonitorSendError = null,
                     flashProgress = null
                 )
             }
@@ -217,6 +272,8 @@ class MonitorSessionRuntime(
                 state = state.copy(
                     connectionState = MonitorConnectionState.Error,
                     owner = SessionOwner.None,
+                    canSendMonitorInput = false,
+                    lastMonitorSendError = null,
                     flashProgress = null,
                     errorMessage = error.message ?: "USB monitor failed"
                 )
@@ -244,6 +301,8 @@ class MonitorSessionRuntime(
                 state = state.copy(
                     connectionState = MonitorConnectionState.ReconnectingTunnel,
                     owner = SessionOwner.Tunnel,
+                    canSendMonitorInput = false,
+                    lastMonitorSendError = null,
                     errorMessage = error.message ?: "Tunnel bridge failed"
                 )
                 true
@@ -259,6 +318,8 @@ class MonitorSessionRuntime(
                     state = state.copy(
                     connectionState = MonitorConnectionState.Disconnected,
                     owner = SessionOwner.None,
+                    canSendMonitorInput = false,
+                    lastMonitorSendError = null,
                     flashProgress = null,
                     errorMessage = null
                 )
@@ -269,6 +330,8 @@ class MonitorSessionRuntime(
             state = state.copy(
                 connectionState = MonitorConnectionState.ReconnectingTunnel,
                 owner = SessionOwner.Tunnel,
+                canSendMonitorInput = false,
+                lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = "Tunnel disconnected, reconnecting"
             )
@@ -281,6 +344,8 @@ class MonitorSessionRuntime(
             state = state.copy(
                 connectionState = MonitorConnectionState.Tunneling,
                 owner = SessionOwner.Tunnel,
+                canSendMonitorInput = false,
+                lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = null
             )
@@ -296,6 +361,8 @@ class MonitorSessionRuntime(
                     state = state.copy(
                         connectionState = MonitorConnectionState.ReconnectingTunnel,
                         owner = SessionOwner.Tunnel,
+                        canSendMonitorInput = false,
+                        lastMonitorSendError = null,
                         flashProgress = null,
                         errorMessage = error.message ?: "Tunnel connect failed"
                     )
@@ -311,6 +378,8 @@ class MonitorSessionRuntime(
         state = state.copy(
             connectionState = MonitorConnectionState.Tunneling,
             owner = SessionOwner.Tunnel,
+            canSendMonitorInput = false,
+            lastMonitorSendError = null,
             flashProgress = null,
             errorMessage = null
         )
@@ -330,6 +399,8 @@ class MonitorSessionRuntime(
                     state = state.copy(
                         connectionState = MonitorConnectionState.ReconnectingTunnel,
                         owner = SessionOwner.Tunnel,
+                        canSendMonitorInput = false,
+                        lastMonitorSendError = null,
                         errorMessage = error.message ?: "Tunnel bridge failed"
                     )
                     terminal.complete(desiredOwner == SessionOwner.Tunnel)
@@ -343,6 +414,8 @@ class MonitorSessionRuntime(
                         state = state.copy(
                             connectionState = MonitorConnectionState.Tunneling,
                             owner = SessionOwner.Tunnel,
+                            canSendMonitorInput = false,
+                            lastMonitorSendError = null,
                             flashProgress = null,
                             errorMessage = null
                         )
@@ -360,6 +433,8 @@ class MonitorSessionRuntime(
                         state = state.copy(
                             connectionState = MonitorConnectionState.ReconnectingTunnel,
                             owner = SessionOwner.Tunnel,
+                            canSendMonitorInput = false,
+                            lastMonitorSendError = null,
                             flashProgress = null,
                             errorMessage = event.throwable.message ?: "Tunnel failed"
                         )
@@ -401,6 +476,8 @@ class MonitorSessionRuntime(
                     is FlashEvent.Progress -> state = state.copy(
                         connectionState = MonitorConnectionState.Flashing,
                         owner = SessionOwner.Flash,
+                        canSendMonitorInput = false,
+                        lastMonitorSendError = null,
                         flashProgress = FlashProgress(event.phase, event.percent, event.detail),
                         errorMessage = null
                     )
@@ -419,6 +496,8 @@ class MonitorSessionRuntime(
                 state = state.copy(
                     connectionState = if (message == null) MonitorConnectionState.Disconnected else MonitorConnectionState.Error,
                     owner = SessionOwner.None,
+                    canSendMonitorInput = false,
+                    lastMonitorSendError = null,
                     flashProgress = null,
                     errorMessage = message
                 )
@@ -433,10 +512,16 @@ class MonitorSessionRuntime(
             desiredOwner = SessionOwner.None
             state = state.copy(
                 connectionState = MonitorConnectionState.Disconnected,
-                owner = SessionOwner.None
+                owner = SessionOwner.None,
+                canSendMonitorInput = false,
+                lastMonitorSendError = null
             )
         }
     }
+}
+
+private fun buildMonitorInputPayload(text: String, lineEnding: MonitorLineEnding): ByteArray {
+    return (text + lineEnding.suffix).encodeToByteArray()
 }
 
 private object UnsupportedFirmwareArtifactSource : FirmwareArtifactSource {
