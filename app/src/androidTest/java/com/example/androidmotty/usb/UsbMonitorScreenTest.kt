@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import com.example.androidmotty.feature.projects.ProjectListUiState
 import com.example.androidmotty.feature.monitor.UsbMonitorScreen
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorSessionState
@@ -31,13 +30,7 @@ class UsbMonitorScreenTest {
                 onBack = {},
                 onRefresh = {},
                 onConnect = { _ -> },
-                onConnectTunnel = { _ -> },
                 onDisconnect = {},
-                projectState = ProjectListUiState(isLoading = false),
-                selectedProjectId = null,
-                onSelectProject = {},
-                onStartFlash = { _ -> },
-                onCancelFlash = {},
                 onSendMonitorInput = {},
                 onSetMonitorLineEnding = {}
             )
@@ -59,13 +52,7 @@ class UsbMonitorScreenTest {
                 onBack = {},
                 onRefresh = {},
                 onConnect = { _ -> },
-                onConnectTunnel = { _ -> },
                 onDisconnect = {},
-                projectState = ProjectListUiState(isLoading = false),
-                selectedProjectId = null,
-                onSelectProject = {},
-                onStartFlash = { _ -> },
-                onCancelFlash = {},
                 onSendMonitorInput = {},
                 onSetMonitorLineEnding = {}
             )
@@ -91,13 +78,7 @@ class UsbMonitorScreenTest {
                 onBack = {},
                 onRefresh = {},
                 onConnect = { _ -> },
-                onConnectTunnel = { _ -> },
                 onDisconnect = {},
-                projectState = ProjectListUiState(isLoading = false),
-                selectedProjectId = null,
-                onSelectProject = {},
-                onStartFlash = { _ -> },
-                onCancelFlash = {},
                 onSendMonitorInput = { sentText = it },
                 onSetMonitorLineEnding = {}
             )
@@ -125,13 +106,7 @@ class UsbMonitorScreenTest {
                 onBack = {},
                 onRefresh = {},
                 onConnect = { _ -> },
-                onConnectTunnel = { _ -> },
                 onDisconnect = {},
-                projectState = ProjectListUiState(isLoading = false),
-                selectedProjectId = null,
-                onSelectProject = {},
-                onStartFlash = { _ -> },
-                onCancelFlash = {},
                 onSendMonitorInput = {},
                 onSetMonitorLineEnding = {}
             )
@@ -156,26 +131,7 @@ class UsbMonitorScreenTest {
                 onBack = {},
                 onRefresh = {},
                 onConnect = { _ -> },
-                onConnectTunnel = { _ -> },
                 onDisconnect = {},
-                projectState = ProjectListUiState(
-                    isLoading = false,
-                    projects = listOf(
-                        com.example.androidmotty.feature.projects.ProjectSummary(
-                            id = "webesp",
-                            name = "webesp",
-                            chip = "bl616",
-                            erase = "chip",
-                            baudRate = 2_000_000,
-                            firmware = emptyList(),
-                            firmwareCount = 3
-                        )
-                    )
-                ),
-                selectedProjectId = "webesp",
-                onSelectProject = {},
-                onStartFlash = { _ -> },
-                onCancelFlash = {},
                 onSendMonitorInput = {},
                 onSetMonitorLineEnding = {}
             )
@@ -186,5 +142,38 @@ class UsbMonitorScreenTest {
         assertTrue(
             composeRule.onAllNodesWithText("Selected for flashing").fetchSemanticsNodes().isEmpty()
         )
+    }
+
+    @Test
+    fun monitorPageDoesNotExposeTunnelOrFlashPrimaryActions() {
+        composeRule.setContent {
+            UsbMonitorScreen(
+                state = MonitorSessionState(
+                    availableDevices = listOf(
+                        UsbSerialDevice(
+                            deviceId = "usb0",
+                            displayName = "USB Serial",
+                            vendorId = 0x1234,
+                            productId = 0x5678,
+                            hasPermission = true
+                        )
+                    ),
+                    connectionState = MonitorConnectionState.Idle,
+                    owner = SessionOwner.None
+                ),
+                onBack = {},
+                onRefresh = {},
+                onConnect = { _ -> },
+                onDisconnect = {},
+                onSendMonitorInput = {},
+                onSetMonitorLineEnding = {}
+            )
+        }
+
+        assertTrue(composeRule.onAllNodesWithText("Open tunnel").fetchSemanticsNodes().isEmpty())
+        assertTrue(
+            composeRule.onAllNodesWithText("Flash selected project").fetchSemanticsNodes().isEmpty()
+        )
+        assertTrue(composeRule.onAllNodesWithText("Flash").fetchSemanticsNodes().isEmpty())
     }
 }

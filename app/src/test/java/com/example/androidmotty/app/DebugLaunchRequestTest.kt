@@ -19,11 +19,26 @@ class DebugLaunchRequestTest {
     @Test
     fun `parse rejects unsupported route and invalid base url`() {
         val request = DebugLaunchRequest.parse(
-            rawRoute = "flash",
+            rawRoute = "projects",
             rawBaseUrl = "not-a-url"
         )
 
         assertNull(request.route)
         assertNull(request.baseUrlOverride)
+    }
+
+    @Test
+    fun `parse accepts tunnel and flash task routes`() {
+        val tunnelRequest = DebugLaunchRequest.parse(
+            rawRoute = "tunnel",
+            rawBaseUrl = null
+        )
+        val flashRequest = DebugLaunchRequest.parse(
+            rawRoute = "flash",
+            rawBaseUrl = null
+        )
+
+        assertEquals(AppDestination.Tunnel.route, tunnelRequest.route)
+        assertEquals(AppDestination.Flash.route, flashRequest.route)
     }
 }

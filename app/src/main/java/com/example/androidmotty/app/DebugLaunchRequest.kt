@@ -43,8 +43,9 @@ data class DebugLaunchRequest(
 
         private val supportedRoutes = setOf(
             AppDestination.Config.route,
-            AppDestination.Projects.route,
-            AppDestination.Monitor.route
+            AppDestination.Monitor.route,
+            AppDestination.Tunnel.route,
+            AppDestination.Flash.route
         )
     }
 }

@@ -58,22 +58,22 @@ class DebugEntryPointsInstrumentedTest {
         val intent = Intent(
             Intent.ACTION_VIEW,
             Uri.parse(
-                "androidmotty://debug/launch?route=projects&baseUrl=http%3A%2F%2F192.168.3.246%3A8765"
+                "androidmotty://debug/launch?route=tunnel&baseUrl=http%3A%2F%2F192.168.3.246%3A8765"
             )
         )
 
         val request = DebugLaunchRequest.fromIntent(intent)
 
-        assertEquals(AppDestination.Projects.route, request.route)
+        assertEquals(AppDestination.Tunnel.route, request.route)
         assertEquals("http://192.168.3.246:8765", request.baseUrlOverride)
     }
 
     @Test
     fun explicitDebugLaunchCanRetargetRunningAppToMonitor() {
         executeShellCommand(
-            "am start -W -n com.example.androidmotty/.MainActivity --es debug_route projects"
+            "am start -W -n com.example.androidmotty/.MainActivity --es debug_route tunnel"
         )
-        assertTrue(device.wait(Until.hasObject(By.text("Open USB monitor")), 10_000))
+        assertTrue(device.wait(Until.hasObject(By.text("Tunnel")), 10_000))
 
         executeShellCommand(
             "am start -W -n com.example.androidmotty/.MainActivity --es debug_route monitor"

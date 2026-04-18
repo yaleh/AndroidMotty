@@ -1,19 +1,30 @@
 package com.example.androidmotty.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -29,11 +40,13 @@ import com.example.androidmotty.data.api.HttpMottyApi
 import com.example.androidmotty.config.ServiceConfig
 import com.example.androidmotty.config.ServiceConfigStore
 import com.example.androidmotty.feature.monitor.UsbMonitorScreen
-import com.example.androidmotty.feature.projects.ProjectListScreen
 import com.example.androidmotty.feature.projects.ProjectRepository
 import com.example.androidmotty.usb.Bl61xFlashProgrammer
 import com.example.androidmotty.usb.AndroidUsbSerialManager
+import com.example.androidmotty.usb.MonitorSessionRuntime
+import com.example.androidmotty.usb.SessionOwner
 import okhttp3.OkHttpClient
+import kotlinx.coroutines.launch
 
 object AppShell {
     fun startDestination(baseUrl: String?, debugLaunchRequest: DebugLaunchRequest = DebugLaunchRequest()): String {
@@ -41,7 +54,7 @@ object AppShell {
         return if (baseUrl.isNullOrBlank()) {
             AppDestination.Config.route
         } else {
-            AppDestination.Projects.route
+            AppDestination.Monitor.route
         }
     }
 
@@ -83,6 +96,16 @@ fun AppShell(
         )
     }
     val flashProgrammer = remember { Bl61xFlashProgrammer() }
+    val runtime = remember(usbSerialManager, tunnelClient, firmwareArtifactSource, flashProgrammer) {
+        MonitorSessionRuntime(
+            manager = usbSerialManager,
+            tunnelClient = tunnelClient,
+            firmwareArtifactSource = firmwareArtifactSource,
+            flashProgrammer = flashProgrammer
+        )
+    }
+    val runtimeState by runtime.stateFlow.collectAsState()
+    val scope = rememberCoroutineScope()
     val effectiveBaseUrlSource = if (debugLaunchRequest.baseUrlOverride != null) {
         "debug_override"
     } else {
@@ -115,6 +138,10 @@ fun AppShell(
         )
     }
 
+    LaunchedEffect(runtime) {
+        runtime.refreshDevices()
+    }
+
     NavHost(
         navController = navController,
         startDestination = AppShell.startDestination(currentBaseUrl.value, debugLaunchRequest)
@@ -126,38 +153,166 @@ fun AppShell(
                     serviceConfigStore.saveBaseUrl(baseUrl)
                     persistedBaseUrl.value = baseUrl
                     currentBaseUrl.value = baseUrl
-                    navController.navigate(AppDestination.Projects.route) {
+                    navController.navigate(AppDestination.Monitor.route) {
                         popUpTo(AppDestination.Config.route) { inclusive = true }
                     }
                 }
             )
         }
-        composable(AppDestination.Projects.route) {
-            ProjectListScreen(
-                baseUrl = currentBaseUrl.value.orEmpty(),
-                repository = projectRepository,
-                onOpenMonitor = {
-                    navController.navigate(AppDestination.Monitor.route) {
-                        launchSingleTop = true
-                    }
-                },
-                onEditBaseUrl = {
+        composable(AppDestination.Monitor.route) {
+            TaskDestinationScaffold(
+                currentRoute = navBackStackEntry.value?.destination?.route,
+                sessionOwner = runtimeState.owner,
+                onOpenSettings = {
                     navController.navigate(AppDestination.Config.route) {
                         launchSingleTop = true
                     }
+                },
+                onNavigate = { route ->
+                    navController.navigate(route) {
+                        launchSingleTop = true
+                    }
+                }
+            ) {
+                UsbMonitorScreen(
+                    runtime = runtime,
+                    onBack = {}
+                )
+            }
+        }
+        composable(AppDestination.Tunnel.route) {
+            TaskDestinationScaffold(
+                currentRoute = navBackStackEntry.value?.destination?.route,
+                sessionOwner = runtimeState.owner,
+                onOpenSettings = {
+                    navController.navigate(AppDestination.Config.route) {
+                        launchSingleTop = true
+                    }
+                },
+                onNavigate = { route ->
+                    navController.navigate(route) {
+                        launchSingleTop = true
+                    }
+                }
+            ) {
+                TunnelTaskPage(
+                    devices = runtimeState.availableDevices,
+                    lockedMessage = taskNavigationLockedMessage(runtimeState.owner),
+                    onRefresh = {
+                        scope.launch {
+                            runtime.refreshDevices()
+                        }
+                    },
+                    onStartTunnel = { device ->
+                        scope.launch {
+                            runtime.connectTunnel(device, currentBaseUrl.value.orEmpty(), baudRate = 115200)
+                        }
+                    },
+                    onDisconnect = { runtime.disconnect() },
+                    owner = runtimeState.owner,
+                    connectionState = runtimeState.connectionState
+                )
+            }
+        }
+        composable(AppDestination.Flash.route) {
+            TaskDestinationScaffold(
+                currentRoute = navBackStackEntry.value?.destination?.route,
+                sessionOwner = runtimeState.owner,
+                onOpenSettings = {
+                    navController.navigate(AppDestination.Config.route) {
+                        launchSingleTop = true
+                    }
+                },
+                onNavigate = { route ->
+                    navController.navigate(route) {
+                        launchSingleTop = true
+                    }
+                }
+            ) {
+                FlashTaskPage(
+                    runtime = runtime,
+                    projectRepository = projectRepository,
+                    baseUrl = currentBaseUrl.value.orEmpty(),
+                    scope = scope,
+                    devices = runtimeState.availableDevices,
+                    flashProgress = runtimeState.flashProgress,
+                    errorMessage = runtimeState.errorMessage,
+                    owner = runtimeState.owner,
+                    connectionState = runtimeState.connectionState
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TaskDestinationScaffold(
+    currentRoute: String?,
+    sessionOwner: SessionOwner,
+    onOpenSettings: () -> Unit,
+    onNavigate: (String) -> Unit,
+    content: @Composable () -> Unit
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Android MOTTY") },
+                actions = {
+                    TextButton(onClick = onOpenSettings) {
+                        Text("Settings")
+                    }
                 }
             )
+        },
+        bottomBar = {
+            NavigationBar {
+                AppDestination.taskDestinations.forEach { destination ->
+                    val itemState = taskNavigationItemState(destination, currentRoute, sessionOwner)
+                    NavigationBarItem(
+                        selected = currentRoute == destination.route,
+                        onClick = { if (itemState.enabled) onNavigate(destination.route) },
+                        enabled = itemState.enabled,
+                        icon = {},
+                        label = { Text(destination.route.replaceFirstChar(Char::uppercase)) }
+                    )
+                }
+            }
         }
-        composable(AppDestination.Monitor.route) {
-            UsbMonitorScreen(
-                manager = usbSerialManager,
-                tunnelClient = tunnelClient,
-                projectRepository = projectRepository,
-                firmwareArtifactSource = firmwareArtifactSource,
-                flashProgrammer = flashProgrammer,
-                baseUrl = currentBaseUrl.value.orEmpty(),
-                onBack = { navController.popBackStack() }
-            )
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                taskNavigationLockedMessage(sessionOwner)?.let { message ->
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+                    )
+                }
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TaskPlaceholder(
+    title: String,
+    message: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(message, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

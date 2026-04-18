@@ -13,9 +13,9 @@ class AppShellTest {
     }
 
     @Test
-    fun `start destination is projects when base url exists`() {
+    fun `start destination is monitor when base url exists`() {
         assertEquals(
-            AppDestination.Projects.route,
+            AppDestination.Monitor.route,
             AppShell.startDestination(
                 baseUrl = "http://transformer.jx.lrfz.com:8765",
                 debugLaunchRequest = DebugLaunchRequest()
