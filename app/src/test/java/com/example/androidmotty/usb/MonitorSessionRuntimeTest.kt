@@ -10,6 +10,7 @@ import com.example.androidmotty.feature.projects.ProjectSummary
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -50,6 +51,7 @@ class MonitorSessionRuntimeTest {
         assertEquals(SessionOwner.Monitor, state.owner)
         assertEquals(listOf("BL616 Demo Board"), state.availableDevices.map { it.displayName })
         assertTrue(state.logs.any { it.contains("boot ok") })
+        assertEquals(listOf(ControlLineState(true, true)), connection.controlLineStates)
 
         runtime.disconnectAndAwait()
     }
@@ -87,10 +89,52 @@ class MonitorSessionRuntimeTest {
         assertEquals(SessionOwner.Tunnel, runtime.state.owner)
         assertArrayEquals("serial->ws".encodeToByteArray(), tunnel.sent.single())
         assertArrayEquals("ws->serial".encodeToByteArray(), serial.writes.single())
+        assertEquals(listOf(ControlLineState(true, true)), serial.controlLineStates)
+        assertEquals(1, runtime.state.tunnelDiagnostics.outboundFrames)
+        assertEquals("serial->ws".encodeToByteArray().size.toLong(), runtime.state.tunnelDiagnostics.outboundBytes)
+        assertEquals(1, runtime.state.tunnelDiagnostics.inboundFrames)
+        assertEquals("ws->serial".encodeToByteArray().size.toLong(), runtime.state.tunnelDiagnostics.inboundBytes)
+        assertEquals("Tunnel -> serial 10 B", runtime.state.tunnelDiagnostics.lastEvent)
+        assertEquals(null, runtime.state.tunnelDiagnostics.lastError)
 
         runtime.disconnectAndAwait()
         assertTrue(serial.closed)
         assertTrue(tunnel.closed)
+    }
+
+    @Test
+    fun `tunnel diagnostics record websocket failures for debugging`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Tunnel Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(serial)
+            ),
+            tunnelClient = FakeTunnelClient(tunnel),
+            runtimeScope = this,
+            reconnectDelayMs = 60_000
+        )
+
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
+        tunnel.emit(TunnelEvent.Failure(IllegalStateException("ws stalled")))
+        runCurrent()
+
+        assertEquals(MonitorConnectionState.ReconnectingTunnel, runtime.state.connectionState)
+        assertEquals("WebSocket failure", runtime.state.tunnelDiagnostics.lastEvent)
+        assertEquals("ws stalled", runtime.state.tunnelDiagnostics.lastError)
+        assertEquals("ws stalled", runtime.state.errorMessage)
+
+        runtime.disconnectAndAwait()
     }
 
     @Test
@@ -365,6 +409,7 @@ private class FakeUsbSerialManager(
 private class FakeSerialConnection : SerialConnection {
     private val reads = Channel<ByteArray?>(Channel.UNLIMITED)
     val writes = mutableListOf<ByteArray>()
+    val controlLineStates = mutableListOf<ControlLineState>()
     var closed = false
         private set
 
@@ -382,13 +427,20 @@ private class FakeSerialConnection : SerialConnection {
 
     override suspend fun setParameters(baudRate: Int) = Unit
 
-    override suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) = Unit
+    override suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) {
+        controlLineStates += ControlLineState(dataTerminalReady, requestToSend)
+    }
 
     override fun close() {
         closed = true
         reads.close()
     }
 }
+
+private data class ControlLineState(
+    val dataTerminalReady: Boolean,
+    val requestToSend: Boolean
+)
 
 private class FakeTunnelClient(vararg connections: FakeTunnelConnection) : TunnelClient {
     private val queue = ArrayDeque(connections.toList())

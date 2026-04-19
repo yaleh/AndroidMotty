@@ -49,6 +49,21 @@ class OkHttpTunnelClientTest {
     }
 
     @Test
+    fun `incoming text websocket payload is exposed as tunnel bytes event`() = runTest {
+        val factory = FakeWebSocketFactory()
+        val client = OkHttpTunnelClient(factory)
+
+        val connection = client.connect("http://192.168.3.246:8765")
+        val payload = "\r\n"
+
+        factory.listener.onMessage(factory.socket, payload)
+
+        val event = connection.events.first()
+        assertTrue(event is TunnelEvent.BytesReceived)
+        assertArrayEquals(payload.encodeToByteArray(), (event as TunnelEvent.BytesReceived).bytes)
+    }
+
+    @Test
     fun `send forwards bytes to websocket as binary payload`() = runTest {
         val factory = FakeWebSocketFactory()
         val client = OkHttpTunnelClient(factory)

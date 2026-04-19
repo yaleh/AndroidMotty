@@ -31,6 +31,10 @@ class OkHttpTunnelClient(
                     events.tryEmit(TunnelEvent.BytesReceived(bytes.toByteArray()))
                 }
 
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    events.tryEmit(TunnelEvent.BytesReceived(text.encodeToByteArray()))
+                }
+
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                     events.tryEmit(TunnelEvent.Closed(code, reason))
                 }

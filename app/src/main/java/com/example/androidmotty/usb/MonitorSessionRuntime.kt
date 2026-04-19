@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.math.max
 
 class MonitorSessionRuntime(
     private val manager: UsbSerialManager,
@@ -65,7 +66,8 @@ class MonitorSessionRuntime(
                 canSendMonitorInput = false,
                 lastMonitorSendError = null,
                 flashProgress = null,
-                errorMessage = null
+                errorMessage = null,
+                tunnelDiagnostics = TunnelDiagnostics()
             )
 
             val connection = openAuthorizedConnection(device, baudRate) ?: return
@@ -94,7 +96,8 @@ class MonitorSessionRuntime(
                 canSendMonitorInput = false,
                 lastMonitorSendError = null,
                 flashProgress = null,
-                errorMessage = null
+                errorMessage = null,
+                tunnelDiagnostics = TunnelDiagnostics(lastEvent = "Opening tunnel session")
             )
             val connection = openAuthorizedConnection(device, baudRate) ?: return
             val tunnel = connectTunnelSocket(baseUrl) ?: return
@@ -106,7 +109,8 @@ class MonitorSessionRuntime(
                 canSendMonitorInput = false,
                 lastMonitorSendError = null,
                 flashProgress = null,
-                errorMessage = null
+                errorMessage = null,
+                tunnelDiagnostics = state.tunnelDiagnostics.copy(lastEvent = "Tunnel session created")
             )
             sessionJob = runtimeScope.launch {
                 runTunnelSession(device, baseUrl, baudRate, connection, tunnel)
@@ -129,7 +133,8 @@ class MonitorSessionRuntime(
                 canSendMonitorInput = false,
                 lastMonitorSendError = null,
                 flashProgress = FlashProgress("download", 0),
-                errorMessage = null
+                errorMessage = null,
+                tunnelDiagnostics = TunnelDiagnostics()
             )
             val assets = runCatching { firmwareArtifactSource.download(baseUrl, project) }
                 .onFailure { error ->
@@ -182,7 +187,8 @@ class MonitorSessionRuntime(
                 canSendMonitorInput = false,
                 lastMonitorSendError = null,
                 flashProgress = null,
-                errorMessage = null
+                errorMessage = null,
+                tunnelDiagnostics = TunnelDiagnostics()
             )
         }
     }
@@ -234,7 +240,11 @@ class MonitorSessionRuntime(
             return null
         }
 
-        return runCatching { manager.open(device, baudRate) }
+        return runCatching {
+            manager.open(device, baudRate).also { connection ->
+                connection.setControlLines(dataTerminalReady = true, requestToSend = true)
+            }
+        }
             .onFailure { error ->
                 state = state.copy(
                     connectionState = MonitorConnectionState.Error,
@@ -303,7 +313,11 @@ class MonitorSessionRuntime(
                     owner = SessionOwner.Tunnel,
                     canSendMonitorInput = false,
                     lastMonitorSendError = null,
-                    errorMessage = error.message ?: "Tunnel bridge failed"
+                    errorMessage = error.message ?: "Tunnel bridge failed",
+                    tunnelDiagnostics = state.tunnelDiagnostics.copy(
+                        lastEvent = "Tunnel bridge failed",
+                        lastError = error.message ?: "Tunnel bridge failed"
+                    )
                 )
                 true
             }
@@ -316,13 +330,14 @@ class MonitorSessionRuntime(
             if (!shouldReconnect || desiredOwner != SessionOwner.Tunnel) {
                 if (desiredOwner != SessionOwner.Tunnel) {
                     state = state.copy(
-                    connectionState = MonitorConnectionState.Disconnected,
-                    owner = SessionOwner.None,
-                    canSendMonitorInput = false,
-                    lastMonitorSendError = null,
-                    flashProgress = null,
-                    errorMessage = null
-                )
+                        connectionState = MonitorConnectionState.Disconnected,
+                        owner = SessionOwner.None,
+                        canSendMonitorInput = false,
+                        lastMonitorSendError = null,
+                        flashProgress = null,
+                        errorMessage = null,
+                        tunnelDiagnostics = TunnelDiagnostics()
+                    )
                 }
                 return
             }
@@ -333,7 +348,11 @@ class MonitorSessionRuntime(
                 canSendMonitorInput = false,
                 lastMonitorSendError = null,
                 flashProgress = null,
-                errorMessage = "Tunnel disconnected, reconnecting"
+                errorMessage = state.tunnelDiagnostics.lastError ?: "Tunnel disconnected, reconnecting",
+                tunnelDiagnostics = state.tunnelDiagnostics.copy(
+                    lastEvent = state.tunnelDiagnostics.lastEvent ?: "Tunnel disconnected, reconnecting",
+                    lastError = state.tunnelDiagnostics.lastError ?: "Tunnel disconnected, reconnecting"
+                )
             )
             delay(reconnectDelayMs)
 
@@ -347,7 +366,8 @@ class MonitorSessionRuntime(
                 canSendMonitorInput = false,
                 lastMonitorSendError = null,
                 flashProgress = null,
-                errorMessage = null
+                errorMessage = null,
+                tunnelDiagnostics = state.tunnelDiagnostics.copy(lastEvent = "Tunnel reconnected", lastError = null)
             )
             connection = nextConnection
             tunnel = nextTunnel
@@ -364,7 +384,11 @@ class MonitorSessionRuntime(
                         canSendMonitorInput = false,
                         lastMonitorSendError = null,
                         flashProgress = null,
-                        errorMessage = error.message ?: "Tunnel connect failed"
+                        errorMessage = error.message ?: "Tunnel connect failed",
+                        tunnelDiagnostics = state.tunnelDiagnostics.copy(
+                            lastEvent = "Tunnel connect failed",
+                            lastError = error.message ?: "Tunnel connect failed"
+                        )
                     )
                 }
             }
@@ -381,7 +405,8 @@ class MonitorSessionRuntime(
             canSendMonitorInput = false,
             lastMonitorSendError = null,
             flashProgress = null,
-            errorMessage = null
+            errorMessage = null,
+            tunnelDiagnostics = state.tunnelDiagnostics.copy(lastEvent = "Tunnel bridge active", lastError = null)
         )
         val terminal = CompletableDeferred<Boolean>()
         val serialJob = launch {
@@ -389,7 +414,12 @@ class MonitorSessionRuntime(
                 while (desiredOwner == SessionOwner.Tunnel) {
                     val payload = connection.read() ?: break
                     if (payload.isEmpty()) continue
-                    tunnel.send(payload)
+                    val accepted = tunnel.send(payload)
+                    if (accepted) {
+                        recordTunnelOutbound(payload.size, "Serial -> tunnel ${payload.size} B")
+                    } else {
+                        recordTunnelError("Tunnel send rejected ${payload.size} B")
+                    }
                 }
                 if (!terminal.isCompleted) {
                     terminal.complete(desiredOwner == SessionOwner.Tunnel)
@@ -401,7 +431,11 @@ class MonitorSessionRuntime(
                         owner = SessionOwner.Tunnel,
                         canSendMonitorInput = false,
                         lastMonitorSendError = null,
-                        errorMessage = error.message ?: "Tunnel bridge failed"
+                        errorMessage = error.message ?: "Tunnel bridge failed",
+                        tunnelDiagnostics = state.tunnelDiagnostics.copy(
+                            lastEvent = "Serial bridge failed",
+                            lastError = error.message ?: "Tunnel bridge failed"
+                        )
                     )
                     terminal.complete(desiredOwner == SessionOwner.Tunnel)
                 }
@@ -417,13 +451,26 @@ class MonitorSessionRuntime(
                             canSendMonitorInput = false,
                             lastMonitorSendError = null,
                             flashProgress = null,
-                            errorMessage = null
+                            errorMessage = null,
+                            tunnelDiagnostics = state.tunnelDiagnostics.copy(
+                                lastEvent = "WebSocket opened",
+                                lastError = null
+                            )
                         )
                     }
 
-                    is TunnelEvent.BytesReceived -> connection.write(event.bytes)
+                    is TunnelEvent.BytesReceived -> {
+                        connection.write(event.bytes)
+                        recordTunnelInbound(event.bytes.size, "Tunnel -> serial ${event.bytes.size} B")
+                    }
 
                     is TunnelEvent.Closed -> {
+                        state = state.copy(
+                            tunnelDiagnostics = state.tunnelDiagnostics.copy(
+                                lastEvent = "WebSocket closed (${event.code})",
+                                lastError = event.reason
+                            )
+                        )
                         if (!terminal.isCompleted) {
                             terminal.complete(desiredOwner == SessionOwner.Tunnel)
                         }
@@ -436,7 +483,11 @@ class MonitorSessionRuntime(
                             canSendMonitorInput = false,
                             lastMonitorSendError = null,
                             flashProgress = null,
-                            errorMessage = event.throwable.message ?: "Tunnel failed"
+                            errorMessage = event.throwable.message ?: "Tunnel failed",
+                            tunnelDiagnostics = state.tunnelDiagnostics.copy(
+                                lastEvent = "WebSocket failure",
+                                lastError = event.throwable.message ?: "Tunnel failed"
+                            )
                         )
                         if (!terminal.isCompleted) {
                             terminal.complete(desiredOwner == SessionOwner.Tunnel)
@@ -461,6 +512,45 @@ class MonitorSessionRuntime(
         activeTunnel = null
         activeConnection?.close()
         activeConnection = null
+    }
+
+    private fun recordTunnelOutbound(size: Int, event: String) {
+        val diagnostics = state.tunnelDiagnostics
+        state = state.copy(
+            tunnelDiagnostics = diagnostics.copy(
+                outboundFrames = diagnostics.outboundFrames + 1,
+                outboundBytes = diagnostics.outboundBytes + max(0, size),
+                lastEvent = event,
+                lastError = null
+            )
+        )
+    }
+
+    private fun recordTunnelInbound(size: Int, event: String) {
+        val diagnostics = state.tunnelDiagnostics
+        state = state.copy(
+            tunnelDiagnostics = diagnostics.copy(
+                inboundFrames = diagnostics.inboundFrames + 1,
+                inboundBytes = diagnostics.inboundBytes + max(0, size),
+                lastEvent = event,
+                lastError = null
+            )
+        )
+    }
+
+    private fun recordTunnelError(message: String) {
+        val diagnostics = state.tunnelDiagnostics
+        state = state.copy(
+            connectionState = MonitorConnectionState.ReconnectingTunnel,
+            owner = SessionOwner.Tunnel,
+            canSendMonitorInput = false,
+            lastMonitorSendError = null,
+            tunnelDiagnostics = diagnostics.copy(
+                lastEvent = "Tunnel send rejected",
+                lastError = message
+            ),
+            errorMessage = message
+        )
     }
 
     private suspend fun runFlashSession(

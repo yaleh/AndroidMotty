@@ -31,7 +31,7 @@ class TunnelTaskPageTest {
                 ),
                 lockedMessage = null,
                 onRefresh = {},
-                onStartTunnel = {},
+                onStartTunnel = { _, _ -> },
                 onDisconnect = {},
                 owner = SessionOwner.None,
                 connectionState = MonitorConnectionState.Idle
@@ -42,6 +42,8 @@ class TunnelTaskPageTest {
         composeRule.onNodeWithText("Start tunnel").assertIsDisplayed()
         composeRule.onNodeWithText("Disconnect tunnel").assertIsDisplayed()
         composeRule.onNodeWithText("Refresh USB devices").assertIsDisplayed()
+        composeRule.onNodeWithText("Baud rate").assertIsDisplayed()
+        composeRule.onNodeWithText("2000000").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Shell input").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Start flash").fetchSemanticsNodes().isEmpty())
     }

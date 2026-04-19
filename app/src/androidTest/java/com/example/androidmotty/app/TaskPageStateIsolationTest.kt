@@ -42,7 +42,7 @@ class TaskPageStateIsolationTest {
                     devices = devices,
                     lockedMessage = null,
                     onRefresh = {},
-                    onStartTunnel = {},
+                    onStartTunnel = { _, _ -> },
                     onDisconnect = {}
                 )
                 FlashTaskPage(

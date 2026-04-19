@@ -138,6 +138,18 @@ fun AppShell(
         )
     }
 
+    LaunchedEffect(runtimeState.tunnelDiagnostics) {
+        val diagnostics = runtimeState.tunnelDiagnostics
+        DebugDiagnostics.updateTunnelState(
+            inboundFrames = diagnostics.inboundFrames,
+            inboundBytes = diagnostics.inboundBytes,
+            outboundFrames = diagnostics.outboundFrames,
+            outboundBytes = diagnostics.outboundBytes,
+            lastEvent = diagnostics.lastEvent,
+            lastError = diagnostics.lastError
+        )
+    }
+
     LaunchedEffect(runtime) {
         runtime.refreshDevices()
     }
@@ -203,12 +215,13 @@ fun AppShell(
                             runtime.refreshDevices()
                         }
                     },
-                    onStartTunnel = { device ->
+                    onStartTunnel = { device, baudRate ->
                         scope.launch {
-                            runtime.connectTunnel(device, currentBaseUrl.value.orEmpty(), baudRate = 115200)
+                            runtime.connectTunnel(device, currentBaseUrl.value.orEmpty(), baudRate = baudRate)
                         }
                     },
                     onDisconnect = { runtime.disconnect() },
+                    tunnelDiagnostics = runtimeState.tunnelDiagnostics,
                     owner = runtimeState.owner,
                     connectionState = runtimeState.connectionState
                 )

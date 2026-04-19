@@ -61,5 +61,15 @@ data class MonitorSessionState(
     val canSendMonitorInput: Boolean = false,
     val lastMonitorSendError: String? = null,
     val flashProgress: FlashProgress? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val tunnelDiagnostics: TunnelDiagnostics = TunnelDiagnostics()
+)
+
+data class TunnelDiagnostics(
+    val inboundFrames: Int = 0,
+    val inboundBytes: Long = 0,
+    val outboundFrames: Int = 0,
+    val outboundBytes: Long = 0,
+    val lastEvent: String? = null,
+    val lastError: String? = null
 )

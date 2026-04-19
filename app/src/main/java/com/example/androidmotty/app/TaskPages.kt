@@ -10,6 +10,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import com.example.androidmotty.usb.FlashProgress
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorSessionRuntime
 import com.example.androidmotty.usb.SessionOwner
+import com.example.androidmotty.usb.TunnelDiagnostics
 import com.example.androidmotty.usb.UsbSerialDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -37,13 +39,16 @@ internal fun TunnelTaskPage(
     devices: List<UsbSerialDevice>,
     lockedMessage: String?,
     onRefresh: () -> Unit,
-    onStartTunnel: (UsbSerialDevice) -> Unit,
+    onStartTunnel: (UsbSerialDevice, Int) -> Unit,
     onDisconnect: () -> Unit,
+    tunnelDiagnostics: TunnelDiagnostics = TunnelDiagnostics(),
     owner: SessionOwner = SessionOwner.None,
     connectionState: MonitorConnectionState = MonitorConnectionState.Idle
 ) {
     var selectedDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var baudRateDraft by rememberSaveable { mutableStateOf("2000000") }
     val selectedDevice = devices.firstOrNull { it.deviceId == selectedDeviceId }
+    val baudRate = baudRateDraft.toIntOrNull()?.takeIf { it > 0 }
 
     TaskPageFrame(
         title = "Tunnel",
@@ -56,13 +61,34 @@ internal fun TunnelTaskPage(
             selectedDeviceId = selectedDeviceId,
             onSelectDevice = { selectedDeviceId = it }
         )
+        OutlinedTextField(
+            value = baudRateDraft,
+            onValueChange = { baudRateDraft = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Baud rate") },
+            isError = baudRate == null,
+            supportingText = {
+                Text(
+                    if (baudRate == null) {
+                        "Enter a positive baud rate"
+                    } else {
+                        "Tunnel serial speed"
+                    }
+                )
+            }
+        )
         Button(
-            onClick = { selectedDevice?.let(onStartTunnel) },
-            enabled = selectedDevice != null && owner == SessionOwner.None,
+            onClick = {
+                val device = selectedDevice ?: return@Button
+                val selectedBaudRate = baudRate ?: return@Button
+                onStartTunnel(device, selectedBaudRate)
+            },
+            enabled = selectedDevice != null && baudRate != null && owner == SessionOwner.None,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Start tunnel")
         }
+        TunnelDiagnosticsSection(tunnelDiagnostics = tunnelDiagnostics)
         OutlinedButton(
             onClick = onDisconnect,
             enabled = owner == SessionOwner.Tunnel || connectionState == MonitorConnectionState.ReconnectingTunnel,
@@ -72,6 +98,30 @@ internal fun TunnelTaskPage(
         }
         OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
             Text("Refresh USB devices")
+        }
+    }
+}
+
+@Composable
+private fun TunnelDiagnosticsSection(tunnelDiagnostics: TunnelDiagnostics) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Tunnel diagnostics", style = MaterialTheme.typography.titleMedium)
+            Text("Inbound frames: ${tunnelDiagnostics.inboundFrames}")
+            Text("Inbound bytes: ${tunnelDiagnostics.inboundBytes}")
+            Text("Outbound frames: ${tunnelDiagnostics.outboundFrames}")
+            Text("Outbound bytes: ${tunnelDiagnostics.outboundBytes}")
+            Text("Last event: ${tunnelDiagnostics.lastEvent ?: "No tunnel activity yet"}")
+            tunnelDiagnostics.lastError?.takeIf { it.isNotBlank() }?.let { error ->
+                Text(
+                    "Last error: $error",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
         }
     }
 }

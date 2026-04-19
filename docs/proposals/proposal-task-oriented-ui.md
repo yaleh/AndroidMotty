@@ -8,6 +8,7 @@
 **ASCII Layout Prototypes:**
 
 - [`task-oriented-ui-prototype-navigation.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-navigation.md)
+- [`task-oriented-ui-prototype-serial-target.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-serial-target.md)
 - [`task-oriented-ui-prototype-monitor.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-monitor.md)
 - [`task-oriented-ui-prototype-tunnel.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-tunnel.md)
 - [`task-oriented-ui-prototype-flash.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-flash.md)
@@ -249,8 +250,9 @@ This distinction matters because "how a page renders a device picker" can be reu
 A correct design is:
 
 - a reusable device list / permission summary component
+- a reusable serial-target config component for device + baud presentation inside a task page
 - task-local selected-device state
-- task-local connect/disconnect actions
+- task-local connect/disconnect/start/cancel actions owned by the enclosing task page
 
 An incorrect design would be:
 
@@ -266,28 +268,29 @@ The current `UsbMonitorScreen` should no longer carry all operational modes.
 Recommended target pages:
 
 - `MonitorPage`
-  - selected device summary
-  - monitor-specific connect/disconnect
+  - reusable serial-target config block
+  - monitor-specific open/disconnect actions outside that config block
   - monitor baud rate or related parameters
   - interactive shell input
   - serial output log
 - `TunnelPage`
-  - selected device summary
-  - tunnel-specific connect/disconnect
+  - reusable serial-target config block
+  - tunnel-specific start/disconnect actions outside that config block
   - service endpoint summary or task-local override
   - reconnect / failure state
   - tunnel status and lightweight bridge diagnostics
 - `FlashPage`
-  - selected device summary
+  - reusable serial-target config block
   - project/artifact selection
   - flash-specific parameters
-  - flash start/cancel
+  - flash start/cancel actions outside that config block
   - flash progress and failure details
 
 This keeps one page aligned to one dominant job.
 
 Reference prototypes:
 
+- [`task-oriented-ui-prototype-serial-target.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-serial-target.md)
 - [`task-oriented-ui-prototype-monitor.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-monitor.md)
 - [`task-oriented-ui-prototype-tunnel.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-tunnel.md)
 - [`task-oriented-ui-prototype-flash.md`](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-flash.md)
@@ -369,7 +372,7 @@ Recommended rules:
 
 - adjacent small actions should be arranged horizontally where screen width permits
 - compact status chips/rows are preferred over repeated full-width status paragraphs
-- short technical values such as owner, state, baud, permission, and endpoint summary should be grouped into dense status blocks
+- short technical values that users must confirm before action, such as selected serial target, baud, and endpoint summary, should be grouped into dense status blocks
 - primary logs and progress views should retain enough room by reducing vertical waste above them
 - reusable device UI should appear inside each task page under the task header, not as a global strip above all task pages
 
@@ -417,6 +420,12 @@ It should not also answer:
 
 Those questions are task-specific and must stay in their respective task pages.
 
+Within a task page, the reusable serial-target component may render task-local serial settings such as selected device and baud rate, but it must still stop short of owning the task action itself. The page owns `Open monitor`, `Start tunnel`, `Start flash`, `Disconnect`, and `Cancel`.
+
+The compact serial-target block should also avoid redundant normal-state telemetry. When permission is granted, the selected device is present, and no session anomaly exists, rows such as `Owner`, `USB Ready`, or `Perm Granted` add visual noise without helping task execution. Those facts become visible only when they affect the operator, typically through a single state/error row.
+
+Inside that block, selected device and baud rate should sit on the same compact row on mobile where feasible. They are the two primary preflight values for most serial tasks, and separating them into stacked rows adds height without adding meaning.
+
 ## 5. Task Parameters Must Not Be Falsely Globalized
 
 Similar-looking settings may carry different meaning in different tasks.
@@ -433,6 +442,12 @@ The UI must not collapse these into one implicit "global current settings" objec
 
 Reuse of presentation components is acceptable. Reuse of meaning where the meaning is different is not.
 
+When a session becomes active, the serial-target component should preserve the same compact mobile layout and switch its input/select controls into non-editable state. It should not replace the block with a different session-status panel, because that layout jump weakens scanability and hides the same parameters the task is actually running with.
+
+The same principle applies to error presentation: the component should continue to show the selected device and baud in place, while a compact `State` row carries errors such as permission failure, missing device, or reconnecting transport. Normal-state `State` text is not required if it adds no operational value.
+
+The `State` row itself should reserve a fixed height even when empty. That keeps the surrounding task layout stable across idle, locked, reconnecting, and error transitions instead of making nearby controls and logs jump vertically.
+
 ## 6. Owner Boundaries Must Be Visible In The UI
 
 The runtime already enforces mutually exclusive ownership.
@@ -444,6 +459,8 @@ The UI should make that visible through:
 - explicit explanation when another task cannot start because ownership is elsewhere
 - absence of unrelated task actions from the current task page
 - blocked task switching while ownership is not `None`
+
+This does not require surfacing raw owner metadata inside the serial-target component during normal operation. If task switching is already blocked at the shell level, repeating `Owner Tunnel` inside the component is redundant. The UI should prefer direct user-facing consequences such as locked controls and task-specific state/error text.
 
 ## 7. Flash Must Behave Like A Guided Task, Not Like A Utility Button
 
