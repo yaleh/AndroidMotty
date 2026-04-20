@@ -1,0 +1,56 @@
+- generic [ref=e3]:
+  - main [ref=e172]:
+    - heading "Advanced Serial Settings" [level=2] [ref=e173]
+    - generic [ref=e174]:
+      - generic [ref=e175]:
+        - generic [ref=e176]: Data Bits
+        - generic [ref=e177]:
+          - combobox [ref=e178]:
+            - option "8" [selected]
+            - option "7"
+            - option "6"
+            - option "5"
+          - generic:
+            - img
+      - generic [ref=e179]:
+        - generic [ref=e180]: Parity
+        - generic [ref=e181]:
+          - combobox [ref=e182]:
+            - option "None" [selected]
+            - option "Even"
+            - option "Odd"
+            - option "Mark"
+            - option "Space"
+          - generic:
+            - img
+      - generic [ref=e183]:
+        - generic [ref=e184]: Stop Bits
+        - generic [ref=e185]:
+          - combobox [ref=e186]:
+            - option "1" [selected]
+            - option "1.5"
+            - option "2"
+          - generic:
+            - img
+      - generic [ref=e187]:
+        - generic [ref=e188]: Flow Control
+        - generic [ref=e189]:
+          - combobox [ref=e190]:
+            - option "None" [selected]
+            - option "Hardware (RTS/CTS)"
+            - option "Software (XON/XOFF)"
+          - generic:
+            - img
+  - navigation [ref=e40]:
+    - button "Monitor" [ref=e41]:
+      - img [ref=e42]
+      - generic [ref=e44]: Monitor
+    - button "Tunnel" [ref=e45]:
+      - img [ref=e46]
+      - generic [ref=e49]: Tunnel
+    - button "Flash" [ref=e51]:
+      - img [ref=e52]
+      - generic [ref=e54]: Flash
+    - button "Settings" [active] [ref=e55]:
+      - img [ref=e56]
+      - generic [ref=e59]: Settings

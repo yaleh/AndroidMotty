@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>AndroidMotty Mobile Preview</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <script id="preview-states" type="application/json">
+      {
+        "viewport": "390x844",
+        "monitor": {
+          "eyebrow": "Monitor",
+          "topCardTitle": "Serial target",
+          "subtitle": "USB Serial  1A86:7523",
+          "summary": ["Permission granted", "Owner monitor"],
+          "contentTitle": "Session status",
+          "contentBody": ["State: Monitoring", "Interactive input ready", "Log stream pinned to one compact card"],
+          "primaryAction": "Send"
+        },
+        "tunnel": {
+          "eyebrow": "Tunnel",
+          "topCardTitle": "Serial target",
+          "subtitle": "USB Serial  1A86:7523",
+          "summary": ["Baud 2000000", "Owner none"],
+          "contentTitle": "Tunnel link",
+          "contentBody": ["Inbound 12/992B", "Outbound 10/744B", "Last event: WebSocket opened"],
+          "primaryAction": "Start tunnel"
+        },
+        "flash": {
+          "eyebrow": "Flash",
+          "topCardTitle": "Serial target",
+          "subtitle": "BL616 target ready",
+          "summary": ["webesp", "3 artifacts"],
+          "contentTitle": "Project readiness",
+          "contentBody": ["State: Ready to flash", "Artifact summary stays inside the task card", "Progress surface remains stable during writes"],
+          "primaryAction": "Start flash"
+        },
+        "settings": {
+          "eyebrow": "Settings",
+          "topCardTitle": "Environment",
+          "subtitle": "Service endpoint",
+          "summary": ["Config editable", "No execution CTA"],
+          "contentTitle": "Environment",
+          "contentBody": ["Configure the base URL", "Settings shares shell tokens without imitating execution pages"],
+          "primaryAction": "Save settings"
+        }
+      }
+    </script>
+    <div id="app"></div>
+    <script src="app.js"></script>
+  </body>
+  </html>

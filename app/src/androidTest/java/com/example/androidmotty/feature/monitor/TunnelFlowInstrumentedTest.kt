@@ -5,6 +5,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.example.androidmotty.app.AppDestination
+import org.junit.Assume.assumeTrue
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,19 +16,23 @@ class TunnelFlowInstrumentedTest {
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
     @Test
-    fun monitorScreenShowsTunnelAndFlashControls() {
-        launchUsbMonitorScreen()
+    fun tunnelScreenShowsTunnelOnlyControls() {
+        launchTaskScreen(AppDestination.Tunnel.route)
 
-        assertTrue(device.hasObject(By.text("Open monitor")))
-        assertTrue(device.hasObject(By.text("Open tunnel")))
-        assertTrue(device.hasObject(By.text("Interactive Monitor")))
-        assertTrue(device.hasObject(By.text("Shell input")))
+        assertTrue(device.hasObject(By.text("Serial target")))
+        assertTrue(device.hasObject(By.text("Tunnel link")))
+        assertTrue(device.hasObject(By.text("Start tunnel")))
+        assertTrue(!device.hasObject(By.text("Shell input")))
     }
 
     @Test
     fun openTunnelReachesTunneling_afterManualUsbPermissionIfNeeded() {
-        launchUsbMonitorScreen()
-        device.findObject(By.text("Open tunnel"))?.click()
+        launchTaskScreen(AppDestination.Tunnel.route)
+        assumeTrue(
+            "Requires a discoverable USB serial device and operator-approved USB permission.",
+            device.hasObject(By.text("USB Serial")) || device.hasObject(By.textContains("Debug Probe"))
+        )
+        device.findObject(By.text("Start tunnel"))?.click()
 
         val reachedTunneling = waitForText("State: Tunneling", 120_000)
         val permissionDenied = device.hasObject(By.text("USB permission denied"))
@@ -40,16 +46,16 @@ class TunnelFlowInstrumentedTest {
         assertTrue(device.hasObject(By.text("Owner: Tunnel")))
     }
 
-    private fun launchUsbMonitorScreen() {
-        if (device.hasObject(By.text("USB Monitor"))) {
+    private fun launchTaskScreen(route: String) {
+        if (device.hasObject(By.text("Serial target"))) {
             return
         }
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.uiAutomation.executeShellCommand(
-            "am start -W -n com.example.androidmotty/.MainActivity --es debug_route monitor"
+            "am start -W -n com.example.androidmotty/.MainActivity --es debug_route $route"
         ).close()
-        check(device.wait(Until.hasObject(By.text("USB Monitor")), 10_000)) {
-            "USB Monitor screen did not appear after semantic launch."
+        check(device.wait(Until.hasObject(By.text("Serial target")), 10_000)) {
+            "Task screen did not appear after semantic launch."
         }
     }
 

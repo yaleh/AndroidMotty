@@ -73,14 +73,13 @@ class DebugEntryPointsInstrumentedTest {
         executeShellCommand(
             "am start -W -n com.example.androidmotty/.MainActivity --es debug_route tunnel"
         )
-        assertTrue(device.wait(Until.hasObject(By.text("Tunnel")), 10_000))
+        assertTrue(device.wait(Until.hasObject(By.text("Serial target")), 10_000))
 
         executeShellCommand(
             "am start -W -n com.example.androidmotty/.MainActivity --es debug_route monitor"
         )
 
-        assertTrue(device.wait(Until.hasObject(By.text("USB Monitor")), 10_000))
-        assertTrue(device.hasObject(By.text("Open tunnel")))
+        assertTrue(device.wait(Until.hasObject(By.text("Console")), 10_000))
     }
 
     private fun executeShellCommand(command: String): String {

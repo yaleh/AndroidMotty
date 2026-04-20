@@ -1,0 +1,58 @@
+- generic [ref=e3]:
+  - main [ref=e60]:
+    - generic [ref=e63]:
+      - generic [ref=e64]:
+        - img [ref=e65]
+        - generic [ref=e68]:
+          - generic [ref=e69]:
+            - combobox [ref=e70]:
+              - option "1A86:7523 bl616" [selected]
+              - option "10C4:EA60 CP210x"
+              - option "0403:6001 FT232R"
+              - option "1A86:7522 CH340"
+            - generic:
+              - img
+          - generic [ref=e71]:
+            - combobox [ref=e72]:
+              - option "115200" [selected]
+              - option "9600"
+              - option "38400"
+              - option "57600"
+              - option "230400"
+              - option "460800"
+              - option "921600"
+              - option "2000000"
+            - generic:
+              - img
+      - generic [ref=e73]:
+        - generic [ref=e74]:
+          - img [ref=e75]
+          - generic [ref=e78]: Permission Granted
+        - button "Refresh" [ref=e79]:
+          - img [ref=e80]
+    - generic [ref=e85]:
+      - generic [ref=e86]:
+        - generic [ref=e87]: MOTTY v1.0.0 initializing...
+        - generic [ref=e88]: "[OK] Serial connection established."
+        - generic [ref=e89]: "Target: 1A86:7523 bl616 @ 115200 baud"
+        - generic [ref=e90]: Waiting for device output...
+      - generic [ref=e91]:
+        - generic [ref=e92]: ">"
+        - textbox "Connect to send commands" [disabled] [ref=e93]
+        - button "CRLF" [disabled] [ref=e94]
+        - button [disabled] [ref=e95]:
+          - img [ref=e96]
+  - button "Connect" [ref=e100]
+  - navigation [ref=e40]:
+    - button "Monitor" [active] [ref=e41]:
+      - img [ref=e42]
+      - generic [ref=e44]: Monitor
+    - button "Tunnel" [ref=e45]:
+      - img [ref=e46]
+      - generic [ref=e49]: Tunnel
+    - button "Flash" [ref=e51]:
+      - img [ref=e52]
+      - generic [ref=e54]: Flash
+    - button "Settings" [ref=e55]:
+      - img [ref=e56]
+      - generic [ref=e59]: Settings

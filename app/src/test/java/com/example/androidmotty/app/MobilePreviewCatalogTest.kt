@@ -1,0 +1,40 @@
+package com.example.androidmotty.app
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class MobilePreviewCatalogTest {
+    @Test
+    fun `preview html embeds deterministic state catalog for every screen`() {
+        val html = locatePreviewHtml().readText()
+        val markerStart = "<script id=\"preview-states\" type=\"application/json\">"
+        val markerEnd = "</script>"
+        val startIndex = html.indexOf(markerStart)
+        check(startIndex >= 0) { "preview states marker missing" }
+        val jsonStart = startIndex + markerStart.length
+        val endIndex = html.indexOf(markerEnd, jsonStart)
+        check(endIndex > jsonStart) { "preview states closing marker missing" }
+
+        val catalog = JSONObject(html.substring(jsonStart, endIndex).trim())
+
+        assertEquals("390x844", catalog.getString("viewport"))
+        assertTrue(catalog.has("monitor"))
+        assertTrue(catalog.has("tunnel"))
+        assertTrue(catalog.has("flash"))
+        assertTrue(catalog.has("settings"))
+    }
+
+    private fun locatePreviewHtml(): File {
+        var current: File? = File(System.getProperty("user.dir"))
+        repeat(5) {
+            if (current?.resolve("settings.gradle.kts")?.exists() == true) {
+                return current!!.resolve("preview/mobile/index.html")
+            }
+            current = current?.parentFile
+        }
+        error("Unable to locate repository root from ${System.getProperty("user.dir")}")
+    }
+}

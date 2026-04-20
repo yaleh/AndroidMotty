@@ -3,6 +3,7 @@ package com.example.androidmotty.app
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.example.androidmotty.usb.SessionOwner
@@ -24,6 +25,7 @@ class TaskDestinationScaffoldTest {
             TaskDestinationScaffold(
                 currentRoute = AppDestination.Tunnel.route,
                 sessionOwner = SessionOwner.None,
+                baseUrl = "http://192.168.3.246:8765",
                 onOpenSettings = { openedSettings = true },
                 onNavigate = { route -> navigatedRoute = route }
             ) {
@@ -34,11 +36,14 @@ class TaskDestinationScaffoldTest {
             }
         }
 
+        assertTrue(composeRule.onAllNodesWithText("Field Console").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Configured service").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText("http://192.168.3.246:8765").assertIsDisplayed()
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
         composeRule.onNodeWithText("Monitor").assertIsDisplayed()
-        composeRule.onNodeWithText("Tunnel").assertIsDisplayed()
         composeRule.onNodeWithText("Flash").assertIsDisplayed()
         composeRule.onNodeWithText("Tunnel task page").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Tunnel").fetchSemanticsNodes().isNotEmpty())
 
         composeRule.onNodeWithText("Settings").performClick()
         composeRule.onNodeWithText("Flash").performClick()

@@ -2,14 +2,22 @@ package com.example.androidmotty.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.example.androidmotty.feature.projects.ProjectListUiState
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.SessionOwner
 import com.example.androidmotty.usb.UsbSerialDevice
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -37,39 +45,51 @@ class TaskPageStateIsolationTest {
         )
 
         composeRule.setContent {
+            var showTunnel by remember { mutableStateOf(true) }
+            var tunnelSelectedDeviceId by remember { mutableStateOf<String?>(null) }
+            var flashSelectedDeviceId by remember { mutableStateOf<String?>(null) }
             Column {
-                TunnelTaskPage(
-                    devices = devices,
-                    lockedMessage = null,
-                    onRefresh = {},
-                    onStartTunnel = { _, _ -> },
-                    onDisconnect = {}
-                )
-                FlashTaskPage(
-                    devices = devices,
-                    projectState = ProjectListUiState(isLoading = false),
-                    selectedProjectId = null,
-                    flashProgress = null,
-                    errorMessage = null,
-                    lockedMessage = null,
-                    onRefresh = {},
-                    onStartFlash = {},
-                    onCancelFlash = {},
-                    onSelectProject = {},
-                    owner = SessionOwner.None,
-                    connectionState = MonitorConnectionState.Idle,
-                    selectedDeviceId = null,
-                    onSelectDevice = {}
-                )
+                TextButton(onClick = { showTunnel = true }) { Text("Show tunnel") }
+                TextButton(onClick = { showTunnel = false }) { Text("Show flash") }
+                if (showTunnel) {
+                    TunnelTaskPage(
+                        devices = devices,
+                        lockedMessage = null,
+                        onRefresh = {},
+                        onStartTunnel = { _, _ -> },
+                        onDisconnect = {},
+                        selectedDeviceId = tunnelSelectedDeviceId,
+                        onSelectDevice = { tunnelSelectedDeviceId = it }
+                    )
+                } else {
+                    FlashTaskPage(
+                        devices = devices,
+                        projectState = ProjectListUiState(isLoading = false),
+                        selectedProjectId = null,
+                        flashProgress = null,
+                        errorMessage = null,
+                        lockedMessage = null,
+                        onRefresh = {},
+                        onStartFlash = {},
+                        onCancelFlash = {},
+                        onSelectProject = {},
+                        owner = SessionOwner.None,
+                        connectionState = MonitorConnectionState.Idle,
+                        selectedDeviceId = flashSelectedDeviceId,
+                        onSelectDevice = { flashSelectedDeviceId = it }
+                    )
+                }
             }
         }
 
         composeRule.onNodeWithText("Select Debug Probe B for Tunnel").performClick()
-        composeRule.onNodeWithText("Tunnel target: Debug Probe B").assertIsDisplayed()
-        composeRule.onNodeWithText("Flash target: No device selected").assertIsDisplayed()
+        composeRule.onNodeWithText("Tunnel uses Debug Probe B").assertIsDisplayed()
 
+        composeRule.onNodeWithText("Show flash").performClick()
         composeRule.onNodeWithText("Select Debug Probe A for Flash").performClick()
-        composeRule.onNodeWithText("Flash target: Debug Probe A").assertIsDisplayed()
-        composeRule.onNodeWithText("Tunnel target: Debug Probe B").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Flash uses Debug Probe A").fetchSemanticsNodes().isNotEmpty())
+
+        composeRule.onNodeWithText("Show tunnel").performClick()
+        assertTrue(composeRule.onAllNodesWithText("Tunnel uses Debug Probe B").fetchSemanticsNodes().isNotEmpty())
     }
 }

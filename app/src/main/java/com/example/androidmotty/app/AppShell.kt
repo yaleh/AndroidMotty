@@ -3,19 +3,23 @@ package com.example.androidmotty.app
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -175,6 +179,7 @@ fun AppShell(
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
                 sessionOwner = runtimeState.owner,
+                baseUrl = currentBaseUrl.value,
                 onOpenSettings = {
                     navController.navigate(AppDestination.Config.route) {
                         launchSingleTop = true
@@ -196,6 +201,7 @@ fun AppShell(
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
                 sessionOwner = runtimeState.owner,
+                baseUrl = currentBaseUrl.value,
                 onOpenSettings = {
                     navController.navigate(AppDestination.Config.route) {
                         launchSingleTop = true
@@ -231,6 +237,7 @@ fun AppShell(
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
                 sessionOwner = runtimeState.owner,
+                baseUrl = currentBaseUrl.value,
                 onOpenSettings = {
                     navController.navigate(AppDestination.Config.route) {
                         launchSingleTop = true
@@ -263,31 +270,41 @@ fun AppShell(
 internal fun TaskDestinationScaffold(
     currentRoute: String?,
     sessionOwner: SessionOwner,
+    baseUrl: String?,
     onOpenSettings: () -> Unit,
     onNavigate: (String) -> Unit,
     content: @Composable () -> Unit
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Android MOTTY") },
-                actions = {
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    InfoChip(
+                        text = baseUrl ?: "Not configured",
+                        emphasis = true
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
                     TextButton(onClick = onOpenSettings) {
                         Text("Settings")
                     }
                 }
-            )
+            }
         },
         bottomBar = {
-            NavigationBar {
-                AppDestination.taskDestinations.forEach { destination ->
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                listOf(AppDestination.Monitor, AppDestination.Tunnel, AppDestination.Flash).forEach { destination ->
                     val itemState = taskNavigationItemState(destination, currentRoute, sessionOwner)
                     NavigationBarItem(
                         selected = currentRoute == destination.route,
                         onClick = { if (itemState.enabled) onNavigate(destination.route) },
                         enabled = itemState.enabled,
                         icon = {},
-                        label = { Text(destination.route.replaceFirstChar(Char::uppercase)) }
+                        label = { Text(destination.route.replaceFirstChar { it.uppercase() }) }
                     )
                 }
             }
@@ -341,29 +358,32 @@ private fun ServiceConfigRoute(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(text = "MOTTY Service", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            text = "Configure the base URL used for project discovery and tunnel sessions.",
-            style = MaterialTheme.typography.bodyMedium
+        TaskHero(
+            title = "Settings"
         )
-        OutlinedTextField(
-            value = valueState.value,
-            onValueChange = { valueState.value = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Base URL") },
-            supportingText = {
-                Text(normalized ?: "Enter a valid http(s) URL such as ${ServiceConfig.DEFAULT_BASE_URL}")
-            },
-            isError = normalized == null
-        )
-        Button(
-            onClick = { normalized?.let(onSave) },
-            enabled = normalized != null
+        TaskCard(
+            title = "Service endpoint",
+            subtitle = null
         ) {
-            Text("Save and continue")
+            OutlinedTextField(
+                value = valueState.value,
+                onValueChange = { valueState.value = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Base URL") },
+                supportingText = {
+                    Text(normalized ?: "Enter a valid http(s) URL such as ${ServiceConfig.DEFAULT_BASE_URL}")
+                },
+                isError = normalized == null
+            )
+            TaskPrimaryButton(
+                text = "Save and continue",
+                enabled = normalized != null,
+                onClick = { normalized?.let(onSave) }
+            )
         }
     }
 }

@@ -257,6 +257,23 @@ Use this checklist for Android changes that affect behavior:
 9. Evidence stored under `.codex-artifacts/` or documented in `docs/`.
 10. Final notes mention what was verified and what was not verified.
 
+## Frontend Review Gate
+
+For frontend-heavy Android changes, the repository must define an explicit browser-review surface in addition to Compose code.
+
+Required rule:
+
+- every frontend phase must include a mobile browser review before closure
+
+Minimum browser-review procedure:
+
+1. open the repository-owned preview in a mobile viewport such as `390x844`
+2. open the relevant localhost prototype or reference frontend in the same viewport
+3. compare shell framing, card density, CTA placement, and route-level hierarchy
+4. record the visited screens, matches, deviations, and unresolved drift in `docs/` or `.codex-artifacts/`
+
+This review does not replace Android validation. It exists to catch design drift earlier than APK-only inspection.
+
 ## Anti-Patterns To Avoid
 
 - relying on Android Studio state that cannot be reproduced from the shell

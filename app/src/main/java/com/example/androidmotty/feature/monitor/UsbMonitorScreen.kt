@@ -1,18 +1,23 @@
 package com.example.androidmotty.feature.monitor
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,8 +26,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.androidmotty.app.MetricRow
+import com.example.androidmotty.app.SelectableDeviceCard
+import com.example.androidmotty.app.TaskCard
+import com.example.androidmotty.app.TaskHero
+import com.example.androidmotty.app.TaskPageFrame
+import com.example.androidmotty.app.TaskPrimaryButton
+import com.example.androidmotty.app.connectionSummary
+import com.example.androidmotty.app.formatDeviceIdentity
 import com.example.androidmotty.app.DebugDiagnostics
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorLineEnding
@@ -82,173 +100,256 @@ fun UsbMonitorScreen(
     onSendMonitorInput: (String) -> Unit,
     onSetMonitorLineEnding: (MonitorLineEnding) -> Unit
 ) {
-    var monitorInputDraft by remember { mutableStateOf("") }
+    var monitorInputDraft by remember { mutableStateOf(TextFieldValue("")) }
+    var selectedDeviceId by remember(state.availableDevices) {
+        mutableStateOf(state.availableDevices.firstOrNull()?.deviceId)
+    }
+    val selectedDevice = state.availableDevices.firstOrNull { it.deviceId == selectedDeviceId }
+    val canDisconnect = state.connectionState == MonitorConnectionState.Monitoring ||
+        state.connectionState == MonitorConnectionState.Connecting ||
+        state.connectionState == MonitorConnectionState.Tunneling ||
+        state.connectionState == MonitorConnectionState.Flashing ||
+        state.connectionState == MonitorConnectionState.ReconnectingTunnel
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    TaskPageFrame(
+        title = "Monitor",
+        subtitle = "Keep live serial work dense, readable, and local to the monitor task."
     ) {
-        Text(text = "USB Monitor", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            text = "State: ${state.connectionState.name}",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Text(
-            text = "Owner: ${state.owner.name}",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        RowButtons(
-            onRefresh = onRefresh,
-            onDisconnect = onDisconnect,
-            canDisconnect = state.connectionState == MonitorConnectionState.Monitoring ||
-                state.connectionState == MonitorConnectionState.Connecting ||
-                state.connectionState == MonitorConnectionState.Tunneling ||
-                state.connectionState == MonitorConnectionState.Flashing ||
-                state.connectionState == MonitorConnectionState.ReconnectingTunnel
-        )
-        state.errorMessage?.takeIf { it.isNotBlank() }?.let { error ->
-            Text(
-                text = error,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium
+        TaskHero(title = "Monitor")
+        TaskCard(
+            title = "Serial target",
+            subtitle = null
+        ) {
+            MetricRow(
+                formatDeviceIdentity(selectedDevice),
+                "Baud 2000000",
+                if (state.availableDevices.any { it.hasPermission }) "Perm granted" else "Perm pending"
             )
-        }
-        if (state.availableDevices.isEmpty()) {
-            Text("No USB serial devices found. Attach an OTG serial adapter and refresh.")
-        } else {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                state.availableDevices.forEach { device ->
-                    UsbDeviceCard(
-                        device = device,
-                        onConnect = { onConnect(device) }
-                    )
+            state.errorMessage?.takeIf { it.isNotBlank() }?.let { error ->
+                Text(
+                    text = error,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            if (state.availableDevices.isEmpty()) {
+                Text("Attach an OTG serial adapter, then refresh.")
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    state.availableDevices.forEach { device ->
+                        UsbDeviceCard(
+                            device = device,
+                            selected = selectedDeviceId == device.deviceId,
+                            onSelect = { selectedDeviceId = device.deviceId }
+                        )
+                    }
                 }
             }
-        }
-        MonitorInputSection(
-            state = state,
-            draft = monitorInputDraft,
-            onDraftChange = { monitorInputDraft = it },
-            onSend = {
-                onSendMonitorInput(monitorInputDraft)
-                monitorInputDraft = ""
-            },
-            onSetLineEnding = onSetMonitorLineEnding
-        )
-        Text(text = "Monitor Log", style = MaterialTheme.typography.titleMedium)
-        if (state.logs.isEmpty()) {
-            Text("No serial output yet.")
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.logs.forEach { line ->
-                    Text(line)
+            TaskPrimaryButton(
+                text = if (canDisconnect) "Disconnect" else "Connect",
+                enabled = if (canDisconnect) true else selectedDevice != null,
+                onClick = {
+                    if (canDisconnect) {
+                        onDisconnect()
+                    } else {
+                        selectedDevice?.let(onConnect)
+                    }
                 }
-            }
+            )
+            TextButton(onClick = onRefresh) { Text("Refresh USB devices") }
+        }
+        TaskCard(
+            title = "Console",
+            subtitle = null
+        ) {
+            MonitorConsolePanel(
+                state = state,
+                draft = monitorInputDraft,
+                onDraftChange = { monitorInputDraft = it },
+                onSend = {
+                    onSendMonitorInput(monitorInputDraft.text)
+                    monitorInputDraft = TextFieldValue("")
+                },
+                onSetLineEnding = onSetMonitorLineEnding
+            )
         }
     }
 }
 
 @Composable
+private fun MonitorConsolePanel(
+    state: MonitorSessionState,
+    draft: TextFieldValue,
+    onDraftChange: (TextFieldValue) -> Unit,
+    onSend: () -> Unit,
+    onSetLineEnding: (MonitorLineEnding) -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("monitor_console_surface"),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 180.dp)
+                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                    .testTag("monitor_console_output"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                state.lastMonitorSendError?.takeIf { it.isNotBlank() }?.let { error ->
+                    MonitorConsoleLine(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                if (state.logs.isEmpty()) {
+                    monitorConsolePlaceholder(state).forEach { line ->
+                        MonitorConsoleLine(text = line, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                } else {
+                    state.logs.forEach { line ->
+                        MonitorConsoleLine(
+                            text = line,
+                            color = when {
+                                line.startsWith("[OK]") -> MaterialTheme.colorScheme.primary
+                                line.startsWith("[ERR]") -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+            MonitorInputSection(
+                state = state,
+                draft = draft,
+                onDraftChange = onDraftChange,
+                onSend = onSend,
+                onSetLineEnding = onSetLineEnding
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonitorConsoleLine(
+    text: String,
+    color: androidx.compose.ui.graphics.Color
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = color,
+        fontFamily = FontFamily.Monospace
+    )
+}
+
+@Composable
 private fun MonitorInputSection(
     state: MonitorSessionState,
-    draft: String,
-    onDraftChange: (String) -> Unit,
+    draft: TextFieldValue,
+    onDraftChange: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
     onSetLineEnding: (MonitorLineEnding) -> Unit
 ) {
     val controlsEnabled = state.canSendMonitorInput
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = "Interactive Monitor", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("monitor_console_footer"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = ">",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            fontFamily = FontFamily.Monospace
+        )
+        BasicTextField(
             value = draft,
             onValueChange = onDraftChange,
             enabled = controlsEnabled,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Shell input") }
+            modifier = Modifier
+                .weight(1f)
+                .testTag("monitor_console_input"),
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = MaterialTheme.colorScheme.onSurface,
+                fontFamily = FontFamily.Monospace
+            ),
+            decorationBox = { innerTextField ->
+                Box {
+                    if (draft.text.isEmpty()) {
+                        Text(
+                            text = if (controlsEnabled) "Type command" else "Connect to send commands",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
+                    innerTextField()
+                }
+            }
         )
-        state.lastMonitorSendError?.takeIf { it.isNotBlank() }?.let { error ->
-            Text(
-                text = error,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Line ending: ${state.monitorLineEnding.name}")
-            OutlinedButton(
-                onClick = { onSetLineEnding(MonitorLineEnding.None) },
-                enabled = controlsEnabled,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("No line ending")
-            }
-            OutlinedButton(
-                onClick = { onSetLineEnding(MonitorLineEnding.LF) },
-                enabled = controlsEnabled,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("LF")
-            }
-            OutlinedButton(
-                onClick = { onSetLineEnding(MonitorLineEnding.CRLF) },
-                enabled = controlsEnabled,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("CRLF")
-            }
+        OutlinedButton(
+            onClick = { onSetLineEnding(nextMonitorLineEnding(state.monitorLineEnding)) },
+            enabled = controlsEnabled,
+            modifier = Modifier.width(76.dp),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text(state.monitorLineEnding.name, fontFamily = FontFamily.Monospace)
         }
         Button(
             onClick = onSend,
-            enabled = controlsEnabled && draft.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()
+            enabled = controlsEnabled && draft.text.isNotBlank(),
+            modifier = Modifier.width(92.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
         ) {
             Text("Send")
         }
     }
 }
 
-@Composable
-private fun RowButtons(
-    onRefresh: () -> Unit,
-    onDisconnect: () -> Unit,
-    canDisconnect: Boolean
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
-            Text("Refresh USB devices")
-        }
-        OutlinedButton(
-            onClick = onDisconnect,
-            enabled = canDisconnect,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Disconnect session")
-        }
+private fun monitorConsolePlaceholder(state: MonitorSessionState): List<String> {
+    return listOf(
+        "Monitor ${state.connectionState.name.lowercase()}.",
+        "Session owner: ${state.owner.name.lowercase()}.",
+        "Waiting for serial output..."
+    )
+}
+
+internal fun nextMonitorLineEnding(current: MonitorLineEnding): MonitorLineEnding {
+    return when (current) {
+        MonitorLineEnding.None -> MonitorLineEnding.LF
+        MonitorLineEnding.LF -> MonitorLineEnding.CRLF
+        MonitorLineEnding.CRLF -> MonitorLineEnding.None
     }
 }
 
 @Composable
 private fun UsbDeviceCard(
     device: UsbSerialDevice,
-    onConnect: () -> Unit
+    selected: Boolean,
+    onSelect: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(device.displayName, style = MaterialTheme.typography.titleMedium)
-            Text("VID:PID ${device.vendorId}:${device.productId}")
-            Text("Permission granted: ${device.hasPermission}")
-            Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
-                Text("Open monitor")
-            }
-        }
-    }
+    SelectableDeviceCard(
+        title = device.displayName,
+        supporting = "VID:PID ${device.vendorId}:${device.productId}  Permission ${device.hasPermission}",
+        selected = selected,
+        actionLabel = if (selected) "Selected for monitor" else "Select for monitor",
+        onClick = onSelect
+    )
 }
