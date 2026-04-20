@@ -38,14 +38,15 @@ class TaskDestinationScaffoldTest {
 
         assertTrue(composeRule.onAllNodesWithText("Field Console").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Configured service").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithText("http://192.168.3.246:8765").assertIsDisplayed()
-        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("http://192.168.3.246:8765").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText("192.168.3.246:8765").assertIsDisplayed()
+        composeRule.onNodeWithText("Config").assertIsDisplayed()
         composeRule.onNodeWithText("Monitor").assertIsDisplayed()
         composeRule.onNodeWithText("Flash").assertIsDisplayed()
         composeRule.onNodeWithText("Tunnel task page").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Tunnel").fetchSemanticsNodes().isNotEmpty())
 
-        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithText("Config").performClick()
         composeRule.onNodeWithText("Flash").performClick()
 
         composeRule.runOnIdle {

@@ -20,4 +20,11 @@ class TaskShellSpecTest {
             TaskShellSpec.previewScreens
         )
     }
+
+    @Test
+    fun `compact base url label removes scheme and path noise`() {
+        assertEquals("192.168.3.246:8765", compactBaseUrlLabel("http://192.168.3.246:8765"))
+        assertEquals("api.motty.local:8443", compactBaseUrlLabel("https://api.motty.local:8443/service"))
+        assertEquals("Not configured", compactBaseUrlLabel(null))
+    }
 }

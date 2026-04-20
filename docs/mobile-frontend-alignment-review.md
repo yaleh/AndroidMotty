@@ -144,3 +144,33 @@ Architect check for this iteration:
 
 - the monitor-stage requirement is satisfied for structure: the console is now a single terminal surface rather than a stack of unrelated widgets
 - the monitor-stage requirement is partially satisfied for visual parity: footer density and first-screen composition are materially closer, but the shell header and action styling still keep Android recognizably more app-like than the prototype
+
+## 2026-04-20 Chrome Compression Follow-Up
+
+Artifacts reviewed in this follow-up:
+
+- `.codex-artifacts/prototype-monitor-current.png`
+- `.codex-artifacts/emulator-monitor-current.png`
+
+TDD coverage executed in this follow-up:
+
+- `.\gradlew.bat --no-daemon -Dkotlin.incremental=false :app:testDebugUnitTest`
+- `.\gradlew.bat --no-daemon -Dkotlin.incremental=false :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.androidmotty.app.TaskDestinationScaffoldTest,com.example.androidmotty.usb.UsbMonitorScreenTest'`
+
+Differences observed before this follow-up:
+
+- the full `http://...` base URL and `Settings` label still read heavier than the prototype top edge
+- the console footer still looked like conventional form controls because `Send` occupied too much width
+
+Changes made in this follow-up:
+
+- compacted the shell label to host-and-port only
+- shortened the settings affordance from `Settings` to `Config`
+- reduced terminal footer control widths and renamed the send action to compact `TX`
+- shortened the disabled footer placeholder so it no longer dominates the row
+
+Remaining differences after this follow-up:
+
+- Android still retains a visible top execution chrome row, while the prototype monitor surface begins immediately with the operational card stack
+- Android still exposes text labels `LF` and `TX`; the prototype remains more icon-led and less Material-shaped
+- Android still keeps the bottom task bar visible because task switching is part of the production flow, while the prototype monitor screenshot is focused entirely on the execution surface

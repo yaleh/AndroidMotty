@@ -288,7 +288,7 @@ private fun MonitorInputSection(
                 Box {
                     if (draft.text.isEmpty()) {
                         Text(
-                            text = if (controlsEnabled) "Type command" else "Connect to send commands",
+                            text = if (controlsEnabled) "Type command" else "Connect to",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
@@ -303,7 +303,7 @@ private fun MonitorInputSection(
         OutlinedButton(
             onClick = { onSetLineEnding(nextMonitorLineEnding(state.monitorLineEnding)) },
             enabled = controlsEnabled,
-            modifier = Modifier.width(76.dp),
+            modifier = Modifier.width(68.dp),
             shape = RoundedCornerShape(14.dp)
         ) {
             Text(state.monitorLineEnding.name, fontFamily = FontFamily.Monospace)
@@ -311,14 +311,14 @@ private fun MonitorInputSection(
         Button(
             onClick = onSend,
             enabled = controlsEnabled && draft.text.isNotBlank(),
-            modifier = Modifier.width(92.dp),
+            modifier = Modifier.width(72.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
         ) {
-            Text("Send")
+            Text("TX", fontFamily = FontFamily.Monospace)
         }
     }
 }

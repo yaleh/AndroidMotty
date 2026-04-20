@@ -3,6 +3,7 @@ package com.example.androidmotty.app
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.SessionOwner
 import com.example.androidmotty.usb.UsbSerialDevice
+import java.net.URI
 import java.util.Locale
 
 object TaskShellSpec {
@@ -34,3 +35,13 @@ internal fun connectionSummary(
     owner: SessionOwner,
     connectionState: MonitorConnectionState
 ): String = "State: ${connectionState.name}  Owner: ${owner.name}"
+
+internal fun compactBaseUrlLabel(baseUrl: String?): String {
+    if (baseUrl.isNullOrBlank()) return "Not configured"
+    return runCatching {
+        val uri = URI(baseUrl)
+        val host = uri.host ?: return@runCatching baseUrl
+        val port = if (uri.port > 0) ":${uri.port}" else ""
+        "$host$port"
+    }.getOrDefault(baseUrl)
+}
