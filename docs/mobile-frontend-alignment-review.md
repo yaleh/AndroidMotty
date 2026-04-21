@@ -174,3 +174,268 @@ Remaining differences after this follow-up:
 - Android still retains a visible top execution chrome row, while the prototype monitor surface begins immediately with the operational card stack
 - Android still exposes text labels `LF` and `TX`; the prototype remains more icon-led and less Material-shaped
 - Android still keeps the bottom task bar visible because task switching is part of the production flow, while the prototype monitor screenshot is focused entirely on the execution surface
+
+## 2026-04-20 Immersive Monitor Follow-Up
+
+Artifacts reviewed in this follow-up:
+
+- `.codex-artifacts/prototype-monitor-current.png`
+- `.codex-artifacts/preview-monitor-stage2.png`
+- `.codex-artifacts/emulator-monitor-stage2.png`
+
+Browser verification:
+
+- repository preview was served from `preview/mobile/` on `http://localhost:3004/?screen=monitor`
+- Chrome DevTools mobile emulation was used again at `390x844`
+- the preview screenshot was recaptured after the nav/CTA layout fix
+
+TDD coverage executed in this follow-up:
+
+- `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:testDebugUnitTest`
+- `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.androidmotty.usb.UsbMonitorScreenTest,com.example.androidmotty.app.TaskDestinationScaffoldTest'`
+- `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:assembleDebug`
+
+Differences observed before this follow-up:
+
+- the repository preview still let the fixed bottom nav overlap the large `CONNECT` CTA, so browser evidence was not yet credible
+- Android `monitor` still exposed page-title chrome (`Monitor`, `Console`) that the prototype does not show
+- Android task pages still carried a distinct top shell row for `baseUrl + Config`, which kept the app visibly more Material/app-like than the prototype
+
+Changes made in this follow-up:
+
+- removed the `monitor` page hero/title-card treatment and rendered the terminal as one direct content surface
+- replaced the top execution chrome row with a bottom task pill bar that includes `Settings`, making task pages start closer to the prototype's operational content
+- restyled monitor permission status into a compact inline status marker plus uppercase label
+- fixed preview shell bottom spacing, expanded preview nav to four items, and prevented the nav from covering the primary CTA
+- aligned the disabled terminal placeholder copy in preview and Android to `Connect to send commands`
+
+Visual comparison after this follow-up:
+
+- preview is now materially aligned with the prototype layout: top panel, terminal, bottom CTA, and four-item bottom navigation all read in the same order and no longer overlap
+- Android is meaningfully closer than the previous stage: it now starts with the operational card stack instead of a visible app-header strip, and the bottom nav is more shell-like than default `NavigationBar`
+- Android still diverges from the prototype in three visible ways:
+  - it is currently validated in a real empty-device runtime state (`No device selected`, disabled `Connect`) rather than the prototype's optimistic connected sample state
+  - device/refresh affordances remain text-led and do not yet match the prototype's icon-led selector row
+  - the bottom navigation is pill-based text navigation, not the prototype's icon-first monitor/tunnel/flash/settings bar
+
+Architect check for this follow-up:
+
+- proposal alignment improved: browser validation now has a trustworthy repository preview artifact for `monitor`
+- Phase 4 monitor parity is still only partially complete from a strict prototype-fidelity perspective
+- this follow-up closes the shell-header mismatch called out in the prior review, but it does not yet fully close the task-bar iconography gap or the runtime-state-vs-prototype-state visual gap
+
+## 2026-04-20 Monitor Prototype Fidelity Phase 1
+
+Plan:
+
+- `docs/plans/006-monitor-prototype-fidelity.md`
+
+Artifacts reviewed in this phase:
+
+- `.codex-artifacts/prototype-monitor-current.png`
+- `.codex-artifacts/preview-monitor-runtime-phase1.png`
+- `.codex-artifacts/preview-monitor-prototype-phase1.png`
+- `.codex-artifacts/emulator-monitor-runtime-phase1.png`
+- `.codex-artifacts/emulator-monitor-prototype-phase1.png`
+
+Browser verification:
+
+- repository preview was opened in Chrome mobile emulation at `390x844`
+- runtime review URL: `http://localhost:3004/?screen=monitor&state=runtime`
+- prototype review URL: `http://localhost:3004/?screen=monitor&state=prototype`
+
+TDD coverage executed in this phase:
+
+- `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:testDebugUnitTest`
+- `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.androidmotty.app.DebugEntryPointsInstrumentedTest'`
+- `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:assembleDebug`
+
+Changes made in this phase:
+
+- added explicit `debug_monitor_review_state` parsing to `DebugLaunchRequest`
+- constrained review-state activation to `monitor` only and kept it out of the default production path
+- added prototype review-state plumbing for Android `monitor` through debug launch handling
+- split preview `monitor` catalog into deterministic `runtime` and `prototype` states selectable by query parameter
+- extended debug receiver and test helpers so review-state launch extras flow through the same debug entry path
+
+Observed comparison outcome:
+
+- Phase 1 successfully removed state ambiguity from monitor review; the project now has deterministic runtime-state and prototype-parity evidence in both preview and Android
+- preview/runtime and emulator/runtime are structurally aligned enough to serve as real-state evidence
+- preview/prototype and emulator/prototype still diverge materially from the prototype on fidelity items that belong to later phases:
+  - no iconography system yet for device, refresh, tabs, or send
+  - `Connect`/`Disconnect` is still a page-flow button rather than a true fixed bottom action zone
+  - line-ending and send affordances still look like Compose buttons instead of terminal chrome
+  - Android prototype review state still uses current production labels such as `BL616 1A86:7523`, `Baud 2000000`, and `Disconnect`, so it is only a state-aligned fixture, not yet a visual-parity fixture
+
+Architect check for this phase:
+
+- `P1-S1` satisfied: tests now require explicit review-state parsing and preview state-pair presence
+- `P1-S2` satisfied: preview and Android both expose deterministic `monitor` runtime/prototype review paths without changing production default behavior
+- `P1-S3` satisfied: dual-state artifacts are captured and the unresolved drift is explicitly recorded
+- Phase 1 is complete, but only as enablement work; no remaining Phase 2+ fidelity gap should be counted as an intentional deviation yet
+
+## 2026-04-20 Monitor Prototype Fidelity Phase 2
+
+Plan:
+
+- `docs/plans/006-monitor-prototype-fidelity.md`
+
+Artifacts reviewed in this phase:
+
+- `.codex-artifacts/prototype-monitor-current.png`
+- `.codex-artifacts/preview-monitor-runtime-phase2.png`
+- `.codex-artifacts/preview-monitor-prototype-phase2.png`
+- `.codex-artifacts/emulator-monitor-runtime-phase2.png`
+- `.codex-artifacts/emulator-monitor-prototype-phase2.png`
+
+Browser verification:
+
+- repository preview was opened in Chrome mobile emulation at `390x844`
+- prototype review URL: `http://localhost:3004/?screen=monitor&state=prototype`
+- runtime review URL: `http://localhost:3004/?screen=monitor&state=runtime`
+
+TDD coverage executed in this phase:
+
+- `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:testDebugUnitTest`
+- `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.androidmotty.app.TaskDestinationScaffoldTest,com.example.androidmotty.usb.UsbMonitorScreenTest,com.example.androidmotty.app.DebugEntryPointsInstrumentedTest'`
+
+Changes made in this phase:
+
+- added an optional `bottomAction` slot to `TaskDestinationScaffold`
+- moved the `monitor` primary action into that fixed scaffold action zone above tabs
+- hoisted selected-device state enough for the fixed action to share the same selected target as the page content
+- converted Android bottom navigation to icon-first pills while preserving text labels
+- converted preview bottom navigation to inline SVG icon-first tabs
+- fixed preview `monitor` primary action to stay anchored above the tab bar
+
+Observed comparison outcome:
+
+- the `Connect`/`Disconnect` action now behaves as a fixed bottom action zone in Android and preview instead of a scroll-flow button
+- the bottom tabs now carry icons in both Android and preview, materially closer to the prototype's icon-first task bar
+- the action-zone placement is still not final in preview because it partially overlaps the terminal footer when terminal content is tall; Phase 4 may need final spacing polish after footer reconstruction
+- Android still shows a text `Disconnect` in prototype review state because the fixture represents `Monitoring`; that remains a state choice to revisit during final visual closure
+
+Architect check for this phase:
+
+- `P2-S1` satisfied: tests now cover bottom action-slot presence and existing route navigation behavior
+- `P2-S2` satisfied: the scaffold exposes one optional action slot rather than a route-specific shell fork
+- `P2-S3` satisfied: tabs are icon-first while text labels remain accessible and testable
+- Phase 2 is complete for architecture and hierarchy, with spacing polish intentionally deferred until Phase 3 footer geometry is rebuilt
+
+## 2026-04-20 Monitor Prototype Fidelity Phase 3
+
+Plan:
+
+- `docs/plans/006-monitor-prototype-fidelity.md`
+
+Artifacts reviewed in this phase:
+
+- `.codex-artifacts/prototype-monitor-current.png`
+- `.codex-artifacts/preview-monitor-runtime-phase3.png`
+- `.codex-artifacts/preview-monitor-prototype-phase3.png`
+- `.codex-artifacts/emulator-monitor-runtime-phase3.png`
+- `.codex-artifacts/emulator-monitor-prototype-phase3.png`
+
+Browser verification:
+
+- repository preview was opened in Chrome mobile emulation at `390x844`
+- runtime review URL: `http://localhost:3004/?screen=monitor&state=runtime`
+- prototype review URL: `http://localhost:3004/?screen=monitor&state=prototype`
+
+TDD coverage executed in this phase:
+
+- `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.androidmotty.usb.UsbMonitorScreenTest'`
+- `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:assembleDebug`
+
+Changes made in this phase:
+
+- added explicit Android icon affordances for device, permission, refresh, selector chevrons, and send action
+- rebuilt the Android line-ending control as a chip-like surface instead of an outline button
+- converted the Android send action into an icon-only button with stable semantics
+- mirrored those icon affordances in preview for the device card, permission row, refresh action, selector chevrons, and terminal send control
+
+Observed comparison outcome:
+
+- Android is materially closer to the prototype than Phase 2:
+  - device card now reads as icon-led instead of text-only
+  - permission state now uses a real status icon
+  - line-ending and send controls now read as terminal chrome rather than generic buttons
+- preview is also materially closer, but still has one clear layout defect:
+  - the fixed bottom `CONNECT` CTA overlaps the terminal footer area in prototype mode and needs final geometry tuning
+- remaining Android drift before final closure is now concentrated in fidelity details rather than missing component classes:
+  - prototype review state still uses production-derived labels such as `BL616 1A86:7523`, `Baud 2000000`, and `Disconnect`
+  - text truncation in the top fields is heavier than the prototype
+  - the send button and line-ending chip are structurally correct but still slightly larger and more centered than the prototype
+
+Architect check for this phase:
+
+- `P3-S1` satisfied: Compose tests now require icon affordances and semantic controls for chip/send behavior
+- `P3-S2` satisfied: top device panel iconography exists in preview and Android
+- `P3-S3` satisfied: terminal footer controls are icon-led and chip-led instead of text-button led
+- Phase 3 is complete, but final parity still requires Phase 4 cleanup of copy fidelity, top-field truncation, CTA/footer spacing, and final artifact review
+
+## 2026-04-21 Monitor Prototype Fidelity Phase 4
+
+Plan:
+
+- `docs/plans/006-monitor-prototype-fidelity.md`
+
+Artifacts reviewed in this phase:
+
+- `.codex-artifacts/prototype-monitor-current.png`
+- `.codex-artifacts/preview-monitor-runtime-current.png`
+- `.codex-artifacts/preview-monitor-prototype-current.png`
+- `.codex-artifacts/emulator-monitor-runtime-current.png`
+- `.codex-artifacts/emulator-monitor-prototype-current.png`
+
+Browser verification:
+
+- repository preview was reopened in mobile viewport `390x844`
+- runtime review URL: `http://localhost:3004/?screen=monitor&state=runtime`
+- prototype review URL: `http://localhost:3004/?screen=monitor&state=prototype`
+
+TDD coverage executed in this phase:
+
+- first, failing instrumentation expectations were added for:
+  - uppercase `CONNECT` CTA rendering
+  - uppercase task-bar labels
+  - baud field copy without the `Baud` prefix
+- then the following validation commands were rerun clean after cache reset:
+  - `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:testDebugUnitTest`
+  - `.\gradlew.bat --no-daemon "-Dkotlin.incremental=false" :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.androidmotty.usb.UsbMonitorScreenTest,com.example.androidmotty.app.TaskDestinationScaffoldTest'`
+
+Changes made in this phase:
+
+- tightened the Android monitor CTA to prototype-style uppercase treatment
+- tightened Android task-bar labeling to uppercase and reduced task-bar spacing
+- removed the Android baud-field `Baud ` prefix so the field reads like the prototype
+- reduced Android monitor field and console typography/padding to be less Material-heavy
+- tightened preview CTA/task-bar typography to match the prototype's uppercase language
+- tightened preview monitor field spacing and added single-line field-text handling infrastructure
+
+Observed comparison outcome:
+
+- Android moved materially closer to the prototype in this phase:
+  - `CONNECT` now reads like the prototype instead of sentence case
+  - prototype review state now shows `1A86:7523 bl616` and `115200`
+  - runtime review state now uses `2000000` without the extra `Baud` prefix
+  - console and top-field typography are less oversized than before
+  - bottom task labels now read as `MONITOR`, `TUNNEL`, `FLASH`, `SETTINGS`
+- preview also moved closer:
+  - CTA copy now matches the prototype's uppercase treatment
+  - task-bar copy uses the prototype's uppercase language
+  - runtime and prototype evidence remain deterministic and usable for side-by-side review
+
+Residual drift still visible after this phase:
+
+- preview prototype still wraps the device identity onto two lines at `390x844`, while the prototype reference keeps it on one line
+- Android bottom navigation is still more segmented and card-like than the flatter prototype task bar
+- Android top panel and console spacing remain slightly larger than the prototype's tighter composition
+
+Architect check for this phase:
+
+- `P4-S1` satisfied: final validation hooks now include explicit assertions for uppercase CTA, uppercase task labels, and final field copy
+- `P4-S2` partially satisfied: final parity refinements materially reduced remaining drift in preview and Android
+- `P4-S3` satisfied for evidence capture and documentation: fresh browser and emulator runtime/prototype artifacts were captured and reviewed against the prototype
+- strict architect disposition: `006-monitor-prototype-fidelity` is not yet eligible for a "fully closed" sign-off because the preview device-field wrap and Android task-bar segmentation are still visible prototype deviations rather than proven platform constraints

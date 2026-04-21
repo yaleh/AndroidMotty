@@ -17,7 +17,7 @@ body {
 .phone-shell {
   width: min(390px, 100vw);
   min-height: 844px;
-  padding: 24px 18px 96px;
+  padding: 24px 18px 164px;
 }
 
 .shell-header,
@@ -93,14 +93,175 @@ h1 {
 
 .primary-action {
   width: 100%;
-  margin-top: 16px;
-  padding: 15px 18px;
+  margin-top: 22px;
+  padding: 18px 18px;
   border: 0;
-  border-radius: 18px;
+  border-radius: 20px;
   background: #4fb3ff;
   color: #091220;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.phone-shell-monitor {
+  padding-top: 48px;
+  padding-bottom: 188px;
+}
+
+.phone-shell-monitor .primary-action {
+  position: fixed;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  width: min(354px, calc(100vw - 36px));
+  z-index: 5;
+  margin-top: 0;
+}
+
+.serial-card-monitor {
+  padding: 18px;
+}
+
+.monitor-panel-row,
+.monitor-status-row,
+.monitor-footer {
+  display: flex;
+  align-items: center;
+}
+
+.monitor-panel-row {
+  gap: 12px;
+}
+
+.monitor-device-glyph,
+.monitor-permission svg,
+.ghost-action svg,
+.field-chevron svg,
+.terminal-action svg {
+  width: 24px;
+  height: 24px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.monitor-device-glyph {
+  flex: 0 0 34px;
+  color: #9aa2ad;
+}
+
+.panel-field {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 14px;
+  border-radius: 22px;
+  background: rgba(37, 43, 49, 0.98);
+  border: 1px solid rgba(113, 162, 212, 0.18);
+  color: #f4f7fb;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 14px;
+}
+
+.panel-field-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.panel-field-compact {
+  flex: 0.46;
+}
+
+.field-chevron {
+  display: inline-flex;
+  margin-left: 8px;
+  color: #9aa2ad;
+}
+
+.monitor-status-row {
+  justify-content: space-between;
+  margin-top: 18px;
+}
+
+.monitor-permission {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #2b92ff;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+
+.ghost-action,
+.terminal-chip,
+.terminal-action {
+  border-radius: 16px;
+  border: 1px solid rgba(113, 162, 212, 0.12);
+  background: rgba(28, 34, 42, 0.96);
+  color: #6f7781;
+  font-weight: 700;
+}
+
+.ghost-action {
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: #9eb4cc;
+}
+
+.monitor-terminal {
+  padding: 0;
+  overflow: hidden;
+}
+
+.monitor-console {
+  min-height: 220px;
+  padding: 26px 18px 0;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 20px;
+}
+
+.monitor-console p:nth-child(2) {
+  color: #55d157;
+}
+
+.monitor-footer {
+  gap: 14px;
+  padding: 18px;
+  border-top: 1px solid rgba(113, 162, 212, 0.12);
+  background: rgba(38, 41, 45, 0.88);
+}
+
+.prompt {
+  color: #2b92ff;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.monitor-placeholder {
+  flex: 1;
+  color: #737881;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 20px;
+}
+
+.terminal-chip {
+  min-width: 92px;
+  padding: 16px 18px;
+}
+
+.terminal-action {
+  min-width: 72px;
+  padding: 14px 0;
 }
 
 .bottom-nav {
@@ -110,24 +271,41 @@ h1 {
   transform: translateX(-50%);
   width: min(358px, calc(100vw - 24px));
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  padding: 10px;
-  border-radius: 24px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 22px;
   background: rgba(17, 28, 46, 0.96);
   border: 1px solid rgba(113, 162, 212, 0.18);
 }
 
 .nav-item {
-  padding: 12px 10px;
-  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 8px;
+  border-radius: 16px;
   text-align: center;
   text-decoration: none;
   color: #9eb4cc;
-  text-transform: capitalize;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 11px;
+  background: transparent;
+}
+
+.nav-item svg {
+  width: 24px;
+  height: 24px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .nav-item-active {
-  background: rgba(79, 179, 255, 0.16);
-  color: #f4f7fb;
+  background: transparent;
+  color: #2b92ff;
 }

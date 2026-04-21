@@ -11,13 +11,36 @@
       {
         "viewport": "390x844",
         "monitor": {
-          "eyebrow": "Monitor",
-          "topCardTitle": "Serial target",
-          "subtitle": "USB Serial  1A86:7523",
-          "summary": ["Permission granted", "Owner monitor"],
-          "contentTitle": "Session status",
-          "contentBody": ["State: Monitoring", "Interactive input ready", "Log stream pinned to one compact card"],
-          "primaryAction": "Send"
+          "defaultState": "runtime",
+          "states": {
+            "runtime": {
+              "deviceLabel": "No device selected",
+              "baudLabel": "2000000",
+              "permissionLabel": "PERMISSION PENDING",
+              "contentBody": [
+                "Monitor idle.",
+                "Session owner: none.",
+                "Waiting for serial output..."
+              ],
+              "lineEnding": "LF",
+              "placeholder": "Connect to send commands",
+              "primaryAction": "CONNECT"
+            },
+            "prototype": {
+              "deviceLabel": "1A86:7523 bl616",
+              "baudLabel": "115200",
+              "permissionLabel": "PERMISSION GRANTED",
+              "contentBody": [
+                "MOTTY v1.0.0 initializing...",
+                "[OK] Serial connection established.",
+                "Target: 1A86:7523 bl616 @ 115200 baud",
+                "Waiting for device output..."
+              ],
+              "lineEnding": "CRLF",
+              "placeholder": "Connect to send commands",
+              "primaryAction": "CONNECT"
+            }
+          }
         },
         "tunnel": {
           "eyebrow": "Tunnel",

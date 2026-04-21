@@ -4,22 +4,29 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,11 +35,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -44,12 +54,17 @@ import com.example.androidmotty.data.api.OkHttpTunnelClient
 import com.example.androidmotty.data.api.HttpMottyApi
 import com.example.androidmotty.config.ServiceConfig
 import com.example.androidmotty.config.ServiceConfigStore
+import com.example.androidmotty.feature.monitor.MonitorPrimaryAction
 import com.example.androidmotty.feature.monitor.UsbMonitorScreen
 import com.example.androidmotty.feature.projects.ProjectRepository
 import com.example.androidmotty.usb.Bl61xFlashProgrammer
 import com.example.androidmotty.usb.AndroidUsbSerialManager
+import com.example.androidmotty.usb.MonitorConnectionState
+import com.example.androidmotty.usb.MonitorLineEnding
 import com.example.androidmotty.usb.MonitorSessionRuntime
+import com.example.androidmotty.usb.MonitorSessionState
 import com.example.androidmotty.usb.SessionOwner
+import com.example.androidmotty.usb.UsbSerialDevice
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.launch
 
@@ -177,6 +192,22 @@ fun AppShell(
             )
         }
         composable(AppDestination.Monitor.route) {
+            val monitorState = if (debugLaunchRequest.monitorReviewState == MonitorReviewState.Prototype) {
+                prototypeMonitorReviewState()
+            } else {
+                runtimeState
+            }
+            val selectedMonitorDeviceId = remember(monitorState.availableDevices) {
+                mutableStateOf(monitorState.availableDevices.firstOrNull()?.deviceId)
+            }
+            val selectedMonitorDevice = monitorState.availableDevices.firstOrNull {
+                it.deviceId == selectedMonitorDeviceId.value
+            }
+            val canDisconnectMonitor = monitorState.connectionState == MonitorConnectionState.Monitoring ||
+                monitorState.connectionState == MonitorConnectionState.Connecting ||
+                monitorState.connectionState == MonitorConnectionState.Tunneling ||
+                monitorState.connectionState == MonitorConnectionState.Flashing ||
+                monitorState.connectionState == MonitorConnectionState.ReconnectingTunnel
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
                 sessionOwner = runtimeState.owner,
@@ -190,12 +221,49 @@ fun AppShell(
                     navController.navigate(route) {
                         launchSingleTop = true
                     }
+                },
+                bottomAction = {
+                    MonitorPrimaryAction(
+                        canDisconnect = canDisconnectMonitor,
+                        selectedDevice = selectedMonitorDevice,
+                        onConnect = { device ->
+                            if (debugLaunchRequest.monitorReviewState != MonitorReviewState.Prototype) {
+                                scope.launch {
+                                    runtime.connectMonitor(device, baudRate = 2_000_000)
+                                }
+                            }
+                        },
+                        onDisconnect = {
+                            if (debugLaunchRequest.monitorReviewState != MonitorReviewState.Prototype) {
+                                runtime.disconnect()
+                            }
+                        }
+                    )
                 }
             ) {
-                UsbMonitorScreen(
-                    runtime = runtime,
-                    onBack = {}
-                )
+                if (debugLaunchRequest.monitorReviewState == MonitorReviewState.Prototype) {
+                    UsbMonitorScreen(
+                        state = monitorState,
+                        onBack = {},
+                        onRefresh = {},
+                        onConnect = { _ -> },
+                        onDisconnect = {},
+                        onSendMonitorInput = {},
+                        onSetMonitorLineEnding = { _ -> },
+                        selectedDeviceIdOverride = selectedMonitorDeviceId.value,
+                        onSelectedDeviceIdChange = { selectedMonitorDeviceId.value = it },
+                        baudLabel = "115200",
+                        showPrimaryAction = false
+                    )
+                } else {
+                    UsbMonitorScreen(
+                        runtime = runtime,
+                        onBack = {},
+                        selectedDeviceIdOverride = selectedMonitorDeviceId.value,
+                        onSelectedDeviceIdChange = { selectedMonitorDeviceId.value = it },
+                        showPrimaryAction = false
+                    )
+                }
             }
         }
         composable(AppDestination.Tunnel.route) {
@@ -274,43 +342,78 @@ internal fun TaskDestinationScaffold(
     baseUrl: String?,
     onOpenSettings: () -> Unit,
     onNavigate: (String) -> Unit,
+    bottomAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Scaffold(
-        topBar = {
-            Surface(color = MaterialTheme.colorScheme.background) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = compactBaseUrlLabel(baseUrl),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    TextButton(onClick = onOpenSettings) {
-                        Text("Config")
+        contentWindowInsets = WindowInsets(0.dp),
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
+                bottomAction?.let { action ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                            .testTag("task_bottom_action_zone")
+                    ) {
+                        action()
                     }
                 }
-            }
-        },
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                listOf(AppDestination.Monitor, AppDestination.Tunnel, AppDestination.Flash).forEach { destination ->
-                    val itemState = taskNavigationItemState(destination, currentRoute, sessionOwner)
-                    NavigationBarItem(
-                        selected = currentRoute == destination.route,
-                        onClick = { if (itemState.enabled) onNavigate(destination.route) },
-                        enabled = itemState.enabled,
-                        icon = {},
-                        label = { Text(destination.route.replaceFirstChar { it.uppercase() }) }
-                    )
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                        .navigationBarsPadding(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = 0.dp,
+                    border = CardDefaults.outlinedCardBorder()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            TaskNavVisual(AppDestination.Monitor.route, "Monitor", Icons.Filled.MonitorHeart),
+                            TaskNavVisual(AppDestination.Tunnel.route, "Tunnel", Icons.Filled.VpnKey),
+                            TaskNavVisual(AppDestination.Flash.route, "Flash", Icons.Filled.FlashOn),
+                            TaskNavVisual(AppDestination.Config.route, "Settings", Icons.Filled.Settings)
+                        ).forEach { item ->
+                            val enabled = if (item.route == AppDestination.Config.route) {
+                                true
+                            } else {
+                                taskNavigationItemState(
+                                    destination = when (item.route) {
+                                        AppDestination.Monitor.route -> AppDestination.Monitor
+                                        AppDestination.Tunnel.route -> AppDestination.Tunnel
+                                        else -> AppDestination.Flash
+                                    },
+                                    currentRoute = currentRoute,
+                                    sessionOwner = sessionOwner
+                                ).enabled
+                            }
+                            TaskNavigationPill(
+                                label = item.label,
+                                icon = item.icon,
+                                selected = currentRoute == item.route,
+                                enabled = enabled,
+                                onClick = {
+                                    if (item.route == AppDestination.Config.route) {
+                                        onOpenSettings()
+                                    } else {
+                                        onNavigate(item.route)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -330,6 +433,91 @@ internal fun TaskDestinationScaffold(
                 }
                 content()
             }
+        }
+    }
+}
+
+private fun prototypeMonitorReviewState(): MonitorSessionState {
+    return MonitorSessionState(
+        availableDevices = listOf(
+            UsbSerialDevice(
+                deviceId = "prototype-usb",
+                displayName = "bl616",
+                vendorId = 0x1A86,
+                productId = 0x7523,
+                hasPermission = true
+            )
+        ),
+        connectionState = MonitorConnectionState.Idle,
+        owner = SessionOwner.None,
+        logs = listOf(
+            "MOTTY v1.0.0 initializing...",
+            "[OK] Serial connection established.",
+            "Target: 1A86:7523 bl616 @ 115200 baud",
+            "Waiting for device output..."
+        ),
+        monitorLineEnding = MonitorLineEnding.CRLF,
+        canSendMonitorInput = false
+    )
+}
+
+private data class TaskNavVisual(
+    val route: String,
+    val label: String,
+    val icon: ImageVector
+)
+
+@Composable
+private fun TaskNavigationPill(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val background = MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+    val contentColor = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+        selected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        modifier = modifier,
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(18.dp),
+        color = background,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(30.dp)
+                    .height(4.dp)
+                    .background(
+                        color = if (selected) MaterialTheme.colorScheme.primary else contentColor.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(999.dp)
+                    )
+            )
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.height(22.dp)
+            )
+            Text(
+                text = label.uppercase(),
+                color = contentColor,
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

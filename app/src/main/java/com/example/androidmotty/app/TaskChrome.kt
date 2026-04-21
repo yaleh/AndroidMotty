@@ -27,7 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 
 private val TaskCardShape = RoundedCornerShape(28.dp)
@@ -139,18 +141,27 @@ internal fun MetricRow(vararg values: String) {
 }
 
 @Composable
-internal fun TaskPrimaryButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun TaskPrimaryButton(
+    text: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary
         )
     ) {
-        Text(text)
+        Text(
+            text = text.uppercase(),
+            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 1.6.sp),
+            textAlign = TextAlign.Center
+        )
     }
 }
 

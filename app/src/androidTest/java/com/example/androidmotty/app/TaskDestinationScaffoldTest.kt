@@ -3,9 +3,12 @@ package com.example.androidmotty.app
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import com.example.androidmotty.usb.SessionOwner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,7 +30,14 @@ class TaskDestinationScaffoldTest {
                 sessionOwner = SessionOwner.None,
                 baseUrl = "http://192.168.3.246:8765",
                 onOpenSettings = { openedSettings = true },
-                onNavigate = { route -> navigatedRoute = route }
+                onNavigate = { route -> navigatedRoute = route },
+                bottomAction = {
+                    TaskPrimaryButton(
+                        text = "Connect",
+                        enabled = true,
+                        modifier = Modifier.testTag("scaffold_bottom_action")
+                    ) {}
+                }
             ) {
                 TaskPlaceholder(
                     title = "Tunnel",
@@ -39,15 +49,18 @@ class TaskDestinationScaffoldTest {
         assertTrue(composeRule.onAllNodesWithText("Field Console").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Configured service").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("http://192.168.3.246:8765").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithText("192.168.3.246:8765").assertIsDisplayed()
-        composeRule.onNodeWithText("Config").assertIsDisplayed()
-        composeRule.onNodeWithText("Monitor").assertIsDisplayed()
-        composeRule.onNodeWithText("Flash").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("192.168.3.246:8765").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Config").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText("MONITOR").assertIsDisplayed()
+        composeRule.onNodeWithText("FLASH").assertIsDisplayed()
+        composeRule.onNodeWithText("SETTINGS").assertIsDisplayed()
         composeRule.onNodeWithText("Tunnel task page").assertIsDisplayed()
-        assertTrue(composeRule.onAllNodesWithText("Tunnel").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithTag("task_bottom_action_zone").assertIsDisplayed()
+        composeRule.onNodeWithTag("scaffold_bottom_action").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("TUNNEL").fetchSemanticsNodes().isNotEmpty())
 
-        composeRule.onNodeWithText("Config").performClick()
-        composeRule.onNodeWithText("Flash").performClick()
+        composeRule.onNodeWithText("SETTINGS").performClick()
+        composeRule.onNodeWithText("FLASH").performClick()
 
         composeRule.runOnIdle {
             assertTrue(openedSettings)

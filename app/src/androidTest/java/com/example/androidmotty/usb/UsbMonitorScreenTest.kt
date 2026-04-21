@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -40,11 +41,20 @@ class UsbMonitorScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("Serial target").assertIsDisplayed()
-        composeRule.onNodeWithText("Baud 2000000").assertIsDisplayed()
-        composeRule.onNodeWithText("Perm pending").assertIsDisplayed()
-        composeRule.onNodeWithText("Connect").assertIsDisplayed().assertIsNotEnabled()
-        composeRule.onNodeWithText("Attach an OTG serial adapter, then refresh.")
+        composeRule.onNodeWithTag("monitor_device_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_device_icon").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("monitor_selector_chevron").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Monitor").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Serial target").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Console").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText("2000000").assertIsDisplayed()
+        composeRule.onNodeWithText("PERMISSION PENDING").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_refresh_action").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Refresh USB devices").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("monitor_connect_action").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithText("CONNECT").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Connect").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText("No serial target detected.")
             .assertIsDisplayed()
         assertTrue(
             composeRule.onAllNodesWithText("Lead with the target card, then keep session and log controls compact.")
@@ -72,7 +82,8 @@ class UsbMonitorScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("Console").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Monitor").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Console").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Session status").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Live log").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Interactive Monitor").fetchSemanticsNodes().isEmpty())
@@ -80,8 +91,10 @@ class UsbMonitorScreenTest {
         composeRule.onNodeWithTag("monitor_console_surface").assertIsDisplayed()
         composeRule.onNodeWithTag("monitor_console_output").assertIsDisplayed()
         composeRule.onNodeWithTag("monitor_console_footer").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_connect_action").assertIsDisplayed()
+        composeRule.onNodeWithText("CONNECT").assertIsDisplayed()
         composeRule.onNodeWithText(">").assertIsDisplayed()
-        composeRule.onNodeWithText("Perm pending").assertIsDisplayed()
+        composeRule.onNodeWithText("PERMISSION PENDING").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("State: Error").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Owner: None").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText("USB permission denied").assertIsDisplayed()
@@ -116,15 +129,18 @@ class UsbMonitorScreenTest {
         composeRule.onNodeWithTag("monitor_console_output").assertIsDisplayed()
         composeRule.onNodeWithText(">").assertIsDisplayed()
         composeRule.onNodeWithTag("monitor_console_input").assertIsDisplayed()
-        composeRule.onNodeWithText("Console").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Monitor").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Console").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Interactive Monitor").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("State: Monitoring").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Owner: Monitor").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Send").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithText("TX").assertIsNotEnabled()
+        assertTrue(composeRule.onAllNodesWithText("TX").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("monitor_line_ending_chip").assertIsEnabled()
+        composeRule.onNodeWithTag("monitor_send_action").assertIsNotEnabled()
         composeRule.onNodeWithTag("monitor_console_input").performTextInput("help")
-        composeRule.onNodeWithText("TX").assertIsEnabled()
-        composeRule.onNodeWithText("TX").performClick()
+        composeRule.onNodeWithTag("monitor_send_action").assertIsEnabled()
+        composeRule.onNodeWithTag("monitor_send_action").performClick()
 
         assertEquals("help", sentText)
         composeRule.onNodeWithText("LF").assertIsDisplayed()
@@ -154,8 +170,9 @@ class UsbMonitorScreenTest {
         composeRule.onNodeWithTag("monitor_console_footer").assertIsDisplayed()
         composeRule.onNodeWithTag("monitor_console_input").assertIsNotEnabled()
         assertTrue(composeRule.onAllNodesWithText("Send").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithText("TX").assertIsNotEnabled()
-        composeRule.onNodeWithText("LF").assertIsNotEnabled()
+        assertTrue(composeRule.onAllNodesWithText("TX").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("monitor_send_action").assertIsNotEnabled()
+        composeRule.onNodeWithTag("monitor_line_ending_chip").assertIsNotEnabled()
         assertTrue(composeRule.onAllNodesWithText("No line ending").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("CRLF").fetchSemanticsNodes().isEmpty())
     }
@@ -180,7 +197,7 @@ class UsbMonitorScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("Console").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Console").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Flash").fetchSemanticsNodes().isEmpty())
         assertTrue(
             composeRule.onAllNodesWithText("Selected for flashing").fetchSemanticsNodes().isEmpty()
@@ -215,7 +232,10 @@ class UsbMonitorScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("Connect").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("monitor_device_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_connect_action").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithText("CONNECT").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Serial target").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Open tunnel").fetchSemanticsNodes().isEmpty())
         assertTrue(
             composeRule.onAllNodesWithText("Flash selected project").fetchSemanticsNodes().isEmpty()

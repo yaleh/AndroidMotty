@@ -79,7 +79,16 @@ class DebugEntryPointsInstrumentedTest {
             "am start -W -n com.example.androidmotty/.MainActivity --es debug_route monitor"
         )
 
-        assertTrue(device.wait(Until.hasObject(By.text("Console")), 10_000))
+        assertTrue(device.wait(Until.hasObject(By.text("No serial target detected.")), 10_000))
+    }
+
+    @Test
+    fun explicitDebugLaunchCanOpenPrototypeMonitorReviewState() {
+        executeShellCommand(
+            "am start -W -n com.example.androidmotty/.MainActivity --es debug_route monitor --es debug_monitor_review_state prototype"
+        )
+
+        assertTrue(device.wait(Until.hasObject(By.text("MOTTY v1.0.0 initializing...")), 10_000))
     }
 
     private fun executeShellCommand(command: String): String {

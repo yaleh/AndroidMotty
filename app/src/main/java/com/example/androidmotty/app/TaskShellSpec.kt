@@ -18,8 +18,6 @@ object TaskShellSpec {
 internal fun formatDeviceIdentity(device: UsbSerialDevice?): String {
     if (device == null) return "No device selected"
     return buildString {
-        append(device.displayName)
-        append("  ")
         append(
             String.format(
                 Locale.US,
@@ -28,6 +26,8 @@ internal fun formatDeviceIdentity(device: UsbSerialDevice?): String {
                 device.productId
             )
         )
+        append(" ")
+        append(device.displayName)
     }
 }
 

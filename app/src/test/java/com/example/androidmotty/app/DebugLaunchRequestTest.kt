@@ -2,6 +2,7 @@ package com.example.androidmotty.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DebugLaunchRequestTest {
@@ -31,14 +32,45 @@ class DebugLaunchRequestTest {
     fun `parse accepts tunnel and flash task routes`() {
         val tunnelRequest = DebugLaunchRequest.parse(
             rawRoute = "tunnel",
-            rawBaseUrl = null
+            rawBaseUrl = null,
+            rawMonitorReviewState = null
         )
         val flashRequest = DebugLaunchRequest.parse(
             rawRoute = "flash",
-            rawBaseUrl = null
+            rawBaseUrl = null,
+            rawMonitorReviewState = null
         )
 
         assertEquals(AppDestination.Tunnel.route, tunnelRequest.route)
         assertEquals(AppDestination.Flash.route, flashRequest.route)
+    }
+
+    @Test
+    fun `parse accepts prototype monitor review state only for monitor route`() {
+        val monitorRequest = DebugLaunchRequest.parse(
+            rawRoute = "monitor",
+            rawBaseUrl = null,
+            rawMonitorReviewState = "prototype"
+        )
+        val tunnelRequest = DebugLaunchRequest.parse(
+            rawRoute = "tunnel",
+            rawBaseUrl = null,
+            rawMonitorReviewState = "prototype"
+        )
+
+        assertEquals(MonitorReviewState.Prototype, monitorRequest.monitorReviewState)
+        assertNull(tunnelRequest.monitorReviewState)
+    }
+
+    @Test
+    fun `parse falls back to runtime review state for unsupported monitor review state`() {
+        val request = DebugLaunchRequest.parse(
+            rawRoute = "monitor",
+            rawBaseUrl = null,
+            rawMonitorReviewState = "invalid"
+        )
+
+        assertEquals(MonitorReviewState.Runtime, request.monitorReviewState)
+        assertTrue(request.isReviewStateRequest.not())
     }
 }

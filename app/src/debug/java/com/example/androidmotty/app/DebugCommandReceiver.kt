@@ -17,6 +17,9 @@ class DebugCommandReceiver : BroadcastReceiver() {
                     intent.getStringExtra(DebugLaunchRequest.EXTRA_BASE_URL)?.let {
                         putExtra(DebugLaunchRequest.EXTRA_BASE_URL, it)
                     }
+                    intent.getStringExtra(DebugLaunchRequest.EXTRA_MONITOR_REVIEW_STATE)?.let {
+                        putExtra(DebugLaunchRequest.EXTRA_MONITOR_REVIEW_STATE, it)
+                    }
                 }
                 context.startActivity(launchIntent)
             }

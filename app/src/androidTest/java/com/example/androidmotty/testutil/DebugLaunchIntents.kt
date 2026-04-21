@@ -7,7 +7,8 @@ import com.example.androidmotty.app.DebugLaunchRequest
 object DebugLaunchIntents {
     fun mainActivity(
         route: String? = null,
-        baseUrl: String? = null
+        baseUrl: String? = null,
+        monitorReviewState: String? = null
     ): Intent {
         return Intent(Intent.ACTION_MAIN).apply {
             setClassName(
@@ -18,6 +19,7 @@ object DebugLaunchIntents {
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
             route?.let { putExtra(DebugLaunchRequest.EXTRA_ROUTE, it) }
             baseUrl?.let { putExtra(DebugLaunchRequest.EXTRA_BASE_URL, it) }
+            monitorReviewState?.let { putExtra(DebugLaunchRequest.EXTRA_MONITOR_REVIEW_STATE, it) }
         }
     }
 }
