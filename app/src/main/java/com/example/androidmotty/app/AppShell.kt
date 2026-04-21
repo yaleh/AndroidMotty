@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,14 +57,20 @@ import com.example.androidmotty.config.ServiceConfig
 import com.example.androidmotty.config.ServiceConfigStore
 import com.example.androidmotty.feature.monitor.MonitorPrimaryAction
 import com.example.androidmotty.feature.monitor.UsbMonitorScreen
+import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
+import com.example.androidmotty.feature.projects.ProjectListPresenter
+import com.example.androidmotty.feature.projects.ProjectListUiState
 import com.example.androidmotty.feature.projects.ProjectRepository
+import com.example.androidmotty.feature.projects.ProjectSummary
 import com.example.androidmotty.usb.Bl61xFlashProgrammer
 import com.example.androidmotty.usb.AndroidUsbSerialManager
+import com.example.androidmotty.usb.FlashProgress
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorLineEnding
 import com.example.androidmotty.usb.MonitorSessionRuntime
 import com.example.androidmotty.usb.MonitorSessionState
 import com.example.androidmotty.usb.SessionOwner
+import com.example.androidmotty.usb.TunnelDiagnostics
 import com.example.androidmotty.usb.UsbSerialDevice
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.launch
@@ -267,6 +274,27 @@ fun AppShell(
             }
         }
         composable(AppDestination.Tunnel.route) {
+            val tunnelState = if (debugLaunchRequest.tunnelReviewState == ScreenReviewState.Prototype) {
+                prototypeTunnelReviewState()
+            } else {
+                runtimeState
+            }
+            val selectedTunnelDeviceId = remember(tunnelState.availableDevices) {
+                mutableStateOf(tunnelState.availableDevices.firstOrNull()?.deviceId)
+            }
+            val tunnelBaudDraft = rememberSaveable(debugLaunchRequest.tunnelReviewState) {
+                mutableStateOf(
+                    if (debugLaunchRequest.tunnelReviewState == ScreenReviewState.Prototype) {
+                        "115200"
+                    } else {
+                        "2000000"
+                    }
+                )
+            }
+            val selectedTunnelDevice = tunnelState.availableDevices.firstOrNull {
+                it.deviceId == selectedTunnelDeviceId.value
+            }
+            val selectedTunnelBaudRate = tunnelBaudDraft.value.toIntOrNull()?.takeIf { it > 0 }
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
                 sessionOwner = runtimeState.owner,
@@ -279,33 +307,109 @@ fun AppShell(
                 onNavigate = { route ->
                     navController.navigate(route) {
                         launchSingleTop = true
+                    }
+                },
+                bottomAction = {
+                    TaskPrimaryButton(
+                        text = "Connect",
+                        enabled = selectedTunnelDevice != null &&
+                            selectedTunnelBaudRate != null &&
+                            tunnelState.owner != SessionOwner.Flash,
+                        modifier = Modifier.testTag("tunnel_primary_action")
+                    ) {
+                        if (debugLaunchRequest.tunnelReviewState != ScreenReviewState.Prototype) {
+                            val device = selectedTunnelDevice ?: return@TaskPrimaryButton
+                            val baudRate = selectedTunnelBaudRate ?: return@TaskPrimaryButton
+                            scope.launch {
+                                runtime.connectTunnel(device, currentBaseUrl.value.orEmpty(), baudRate = baudRate)
+                            }
+                        }
                     }
                 }
             ) {
                 TunnelTaskPage(
-                    devices = runtimeState.availableDevices,
-                    lockedMessage = taskNavigationLockedMessage(runtimeState.owner),
-                    onRefresh = {
-                        scope.launch {
-                            runtime.refreshDevices()
+                    devices = tunnelState.availableDevices,
+                    endpointLabel = currentBaseUrl.value.orEmpty(),
+                    lockedMessage = taskNavigationLockedMessageForRoute(
+                        currentRoute = AppDestination.Tunnel.route,
+                        sessionOwner = tunnelState.owner
+                    ),
+                    onRefresh = if (debugLaunchRequest.tunnelReviewState == ScreenReviewState.Prototype) {
+                        {}
+                    } else {
+                        {
+                            scope.launch {
+                                runtime.refreshDevices()
+                            }
                         }
                     },
-                    onStartTunnel = { device, baudRate ->
-                        scope.launch {
-                            runtime.connectTunnel(device, currentBaseUrl.value.orEmpty(), baudRate = baudRate)
+                    onStartTunnel = if (debugLaunchRequest.tunnelReviewState == ScreenReviewState.Prototype) {
+                        { _, _ -> }
+                    } else {
+                        { device, baudRate ->
+                            scope.launch {
+                                runtime.connectTunnel(device, currentBaseUrl.value.orEmpty(), baudRate = baudRate)
+                            }
                         }
                     },
-                    onDisconnect = { runtime.disconnect() },
-                    tunnelDiagnostics = runtimeState.tunnelDiagnostics,
-                    owner = runtimeState.owner,
-                    connectionState = runtimeState.connectionState
+                    onDisconnect = if (debugLaunchRequest.tunnelReviewState == ScreenReviewState.Prototype) {
+                        {}
+                    } else {
+                        { runtime.disconnect() }
+                    },
+                    tunnelDiagnostics = tunnelState.tunnelDiagnostics,
+                    owner = tunnelState.owner,
+                    connectionState = tunnelState.connectionState,
+                    selectedDeviceId = selectedTunnelDeviceId.value,
+                    onSelectDevice = { selectedTunnelDeviceId.value = it },
+                    baudRateDraft = tunnelBaudDraft.value,
+                    onBaudRateDraftChange = { tunnelBaudDraft.value = it },
+                    showPrimaryAction = false
                 )
             }
         }
         composable(AppDestination.Flash.route) {
+            val flashState = if (debugLaunchRequest.flashReviewState == ScreenReviewState.Prototype) {
+                prototypeFlashReviewState()
+            } else {
+                runtimeState
+            }
+            val flashProjectRepositoryState = if (debugLaunchRequest.flashReviewState == ScreenReviewState.Prototype) {
+                prototypeFlashProjectState()
+            } else {
+                null
+            }
+            val flashProjectState by produceState(
+                initialValue = flashProjectRepositoryState ?: ProjectListUiState(),
+                key1 = currentBaseUrl.value,
+                key2 = debugLaunchRequest.flashReviewState
+            ) {
+                value = flashProjectRepositoryState ?: presenterLoadProjects(
+                    presenter = ProjectListPresenter(projectRepository),
+                    baseUrl = currentBaseUrl.value.orEmpty()
+                )
+            }
+            val selectedFlashDeviceId = remember(flashState.availableDevices) {
+                mutableStateOf(flashState.availableDevices.firstOrNull()?.deviceId)
+            }
+            val selectedFlashProjectId = remember(flashProjectState.projects) {
+                mutableStateOf<String?>(
+                    if (debugLaunchRequest.flashReviewState == ScreenReviewState.Prototype) {
+                        flashProjectState.projects.firstOrNull()?.id
+                    } else {
+                        null
+                    }
+                )
+            }
+            val selectedFlashDevice = flashState.availableDevices.firstOrNull {
+                it.deviceId == selectedFlashDeviceId.value
+            }
+            val selectedFlashProject = flashProjectState.projects.firstOrNull {
+                it.id == selectedFlashProjectId.value
+            }
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
-                sessionOwner = runtimeState.owner,
+                sessionOwner = flashState.owner,
                 baseUrl = currentBaseUrl.value,
                 onOpenSettings = {
                     navController.navigate(AppDestination.Config.route) {
@@ -316,18 +420,61 @@ fun AppShell(
                     navController.navigate(route) {
                         launchSingleTop = true
                     }
+                },
+                bottomAction = {
+                    TaskPrimaryButton(
+                        text = "Start flash",
+                        enabled = selectedFlashDevice != null &&
+                            selectedFlashProject != null &&
+                            flashState.owner != SessionOwner.Tunnel,
+                        modifier = Modifier.testTag("flash_primary_action")
+                    ) {
+                        if (debugLaunchRequest.flashReviewState != ScreenReviewState.Prototype) {
+                            val device = selectedFlashDevice ?: return@TaskPrimaryButton
+                            val project = selectedFlashProject ?: return@TaskPrimaryButton
+                            scope.launch {
+                                runtime.startFlash(
+                                    device = device,
+                                    baseUrl = currentBaseUrl.value.orEmpty(),
+                                    project = project,
+                                    baudRate = project.baudRate
+                                )
+                            }
+                        }
+                    }
                 }
             ) {
                 FlashTaskPage(
-                    runtime = runtime,
-                    projectRepository = projectRepository,
-                    baseUrl = currentBaseUrl.value.orEmpty(),
-                    scope = scope,
-                    devices = runtimeState.availableDevices,
-                    flashProgress = runtimeState.flashProgress,
-                    errorMessage = runtimeState.errorMessage,
-                    owner = runtimeState.owner,
-                    connectionState = runtimeState.connectionState
+                    devices = flashState.availableDevices,
+                    projectState = flashProjectState,
+                    selectedProjectId = selectedFlashProjectId.value,
+                    flashProgress = flashState.flashProgress,
+                    errorMessage = flashState.errorMessage,
+                    lockedMessage = taskNavigationLockedMessageForRoute(
+                        currentRoute = AppDestination.Flash.route,
+                        sessionOwner = flashState.owner
+                    ),
+                    onRefresh = if (debugLaunchRequest.flashReviewState == ScreenReviewState.Prototype) {
+                        {}
+                    } else {
+                        {
+                            scope.launch {
+                                runtime.refreshDevices()
+                            }
+                        }
+                    },
+                    onStartFlash = {},
+                    onCancelFlash = if (debugLaunchRequest.flashReviewState == ScreenReviewState.Prototype) {
+                        {}
+                    } else {
+                        { runtime.cancelFlash() }
+                    },
+                    onSelectProject = { selectedFlashProjectId.value = it.id },
+                    owner = flashState.owner,
+                    connectionState = flashState.connectionState,
+                    selectedDeviceId = selectedFlashDeviceId.value,
+                    onSelectDevice = { selectedFlashDeviceId.value = it },
+                    showPrimaryAction = false
                 )
             }
         }
@@ -424,13 +571,6 @@ internal fun TaskDestinationScaffold(
                 .padding(innerPadding)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                taskNavigationLockedMessage(sessionOwner)?.let { message ->
-                    Text(
-                        text = message,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
-                    )
-                }
                 content()
             }
         }
@@ -459,6 +599,91 @@ private fun prototypeMonitorReviewState(): MonitorSessionState {
         monitorLineEnding = MonitorLineEnding.CRLF,
         canSendMonitorInput = false
     )
+}
+
+private fun prototypeTunnelReviewState(): MonitorSessionState {
+    return MonitorSessionState(
+        availableDevices = listOf(
+            UsbSerialDevice(
+                deviceId = "prototype-tunnel-usb",
+                displayName = "bl616",
+                vendorId = 0x1A86,
+                productId = 0x7523,
+                hasPermission = true
+            )
+        ),
+        connectionState = MonitorConnectionState.ReconnectingTunnel,
+        owner = SessionOwner.Tunnel,
+        tunnelDiagnostics = TunnelDiagnostics(
+            inboundFrames = 12,
+            inboundBytes = 992,
+            outboundFrames = 10,
+            outboundBytes = 744,
+            lastEvent = "WebSocket opened",
+            lastError = "timeout"
+        )
+    )
+}
+
+private fun prototypeFlashReviewState(): MonitorSessionState {
+    return MonitorSessionState(
+        availableDevices = listOf(
+            UsbSerialDevice(
+                deviceId = "prototype-flash-usb",
+                displayName = "bl616",
+                vendorId = 0x1A86,
+                productId = 0x7523,
+                hasPermission = true
+            )
+        ),
+        connectionState = MonitorConnectionState.Flashing,
+        owner = SessionOwner.Flash,
+        flashProgress = FlashProgress(
+            phase = "write",
+            percent = 62,
+            detail = "0x2300"
+        )
+    )
+}
+
+private fun prototypeFlashProjectState(): ProjectListUiState {
+    return ProjectListUiState(
+        isLoading = false,
+        projects = listOf(
+            ProjectSummary(
+                id = "demo-board",
+                name = "bl616-main_v1.2",
+                chip = "bl616",
+                erase = "chip erase",
+                baudRate = 115_200,
+                firmware = listOf(
+                    ProjectFirmwareSummary(
+                        name = "firmware_image.bin",
+                        file = "firmware_image.bin",
+                        addr = "0x0"
+                    ),
+                    ProjectFirmwareSummary(
+                        name = "checksum.sha256",
+                        file = "checksum.sha256",
+                        addr = "-"
+                    ),
+                    ProjectFirmwareSummary(
+                        name = "application_config.json",
+                        file = "application_config.json",
+                        addr = "-"
+                    )
+                ),
+                firmwareCount = 3
+            )
+        )
+    )
+}
+
+private suspend fun presenterLoadProjects(
+    presenter: ProjectListPresenter,
+    baseUrl: String
+): ProjectListUiState {
+    return presenter.load(baseUrl)
 }
 
 private data class TaskNavVisual(

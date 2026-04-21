@@ -9,7 +9,12 @@
       const requestedState = params.get("state") || monitorCatalog.defaultState || "runtime";
       return monitorCatalog.states[requestedState] || monitorCatalog.states[monitorCatalog.defaultState];
     }
-    return catalog[screen] || catalog.monitor;
+    const screenCatalog = catalog[screen];
+    if (screenCatalog?.states) {
+      const requestedState = params.get("state") || screenCatalog.defaultState || "runtime";
+      return screenCatalog.states[requestedState] || screenCatalog.states[screenCatalog.defaultState];
+    }
+    return screenCatalog || catalog.monitor;
   })();
   const navIcon = (item) => {
     const icons = {
@@ -66,12 +71,6 @@
   }
   app.innerHTML = `
     <main class="phone-shell">
-      <header class="shell-header">
-        <p class="eyebrow">Field Console</p>
-        <h1>${state.eyebrow}</h1>
-        <p class="service-label">Configured service</p>
-        <p class="service-url">http://192.168.3.246:8765</p>
-      </header>
       <section class="card serial-card">
         <p class="card-title">${state.topCardTitle || "Serial target"}</p>
         <p class="card-subtitle">${state.subtitle}</p>
@@ -80,10 +79,12 @@
       <section class="card task-card">
         <p class="card-title">${state.contentTitle}</p>
         <div class="body-list">${state.contentBody.map((line) => `<p>${line}</p>`).join("")}</div>
-        <button class="primary-action">${state.primaryAction.toUpperCase()}</button>
       </section>
+      ${state.secondaryTitle ? `<section class="card task-card"><p class="card-title">${state.secondaryTitle}</p><div class="body-list">${state.secondaryBody.map((line) => `<p>${line}</p>`).join("")}</div></section>` : ""}
+      ${state.tertiaryTitle ? `<section class="card task-card"><p class="card-title">${state.tertiaryTitle}</p><div class="body-list">${state.tertiaryBody.map((line) => `<p>${line}</p>`).join("")}</div></section>` : ""}
+      <button class="primary-action">${state.primaryAction.toUpperCase()}</button>
       <nav class="bottom-nav">
-        ${navItems.map((item) => `<a class="nav-item ${item === screen ? "nav-item-active" : ""}" href="?screen=${item}">${navIcon(item)}<span>${item.toUpperCase()}</span></a>`).join("")}
+        ${navItems.map((item) => `<a class="nav-item ${item === screen ? "nav-item-active" : ""}" href="?screen=${item}${screen === item && params.get("state") ? `&state=${params.get("state")}` : ""}">${navIcon(item)}<span>${item.toUpperCase()}</span></a>`).join("")}
       </nav>
     </main>
   `;

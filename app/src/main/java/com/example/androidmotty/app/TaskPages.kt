@@ -1,11 +1,31 @@
 package com.example.androidmotty.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Launch
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SettingsEthernet
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,8 +34,13 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.androidmotty.feature.projects.ProjectDataSource
 import com.example.androidmotty.feature.projects.ProjectListPresenter
 import com.example.androidmotty.feature.projects.ProjectListUiState
@@ -32,18 +57,22 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun TunnelTaskPage(
     devices: List<UsbSerialDevice>,
+    endpointLabel: String,
     lockedMessage: String?,
     onRefresh: () -> Unit,
     onStartTunnel: (UsbSerialDevice, Int) -> Unit,
     onDisconnect: () -> Unit,
     tunnelDiagnostics: TunnelDiagnostics = TunnelDiagnostics(),
     owner: SessionOwner = SessionOwner.None,
-    connectionState: MonitorConnectionState = MonitorConnectionState.Idle
+    connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
+    showPrimaryAction: Boolean = true
 ) {
-    var selectedDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDeviceId by rememberSaveable { mutableStateOf<String?>(devices.firstOrNull()?.deviceId) }
+    var baudRateDraft by rememberSaveable { mutableStateOf("2000000") }
 
     TunnelTaskPage(
         devices = devices,
+        endpointLabel = endpointLabel,
         lockedMessage = lockedMessage,
         onRefresh = onRefresh,
         onStartTunnel = onStartTunnel,
@@ -52,13 +81,17 @@ internal fun TunnelTaskPage(
         owner = owner,
         connectionState = connectionState,
         selectedDeviceId = selectedDeviceId,
-        onSelectDevice = { selectedDeviceId = it }
+        onSelectDevice = { selectedDeviceId = it },
+        baudRateDraft = baudRateDraft,
+        onBaudRateDraftChange = { baudRateDraft = it },
+        showPrimaryAction = showPrimaryAction
     )
 }
 
 @Composable
 internal fun TunnelTaskPage(
     devices: List<UsbSerialDevice>,
+    endpointLabel: String,
     lockedMessage: String?,
     onRefresh: () -> Unit,
     onStartTunnel: (UsbSerialDevice, Int) -> Unit,
@@ -67,86 +100,51 @@ internal fun TunnelTaskPage(
     owner: SessionOwner = SessionOwner.None,
     connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
     selectedDeviceId: String? = null,
-    onSelectDevice: (String) -> Unit = {}
+    onSelectDevice: (String) -> Unit = {},
+    baudRateDraft: String = "2000000",
+    onBaudRateDraftChange: (String) -> Unit = {},
+    showPrimaryAction: Boolean = true
 ) {
-    var baudRateDraft by rememberSaveable { mutableStateOf("2000000") }
     val selectedDevice = devices.firstOrNull { it.deviceId == selectedDeviceId }
     val baudRate = baudRateDraft.toIntOrNull()?.takeIf { it > 0 }
+    val canDisconnect = owner == SessionOwner.Tunnel || connectionState == MonitorConnectionState.ReconnectingTunnel
 
     TaskPageFrame(
         title = "Tunnel",
-        subtitle = "Route the selected serial session into the MOTTY websocket transport."
+        subtitle = "Bridge the selected serial device into the configured MOTTY tunnel."
     ) {
-        TaskHero(title = "Tunnel")
-        TaskCard(
-            title = "Serial target",
-            subtitle = lockedMessage ?: connectionSummary(owner, connectionState)
-        ) {
-            MetricRow(
-                formatDeviceIdentity(selectedDevice),
-                "Baud ${baudRateDraft}",
-                if (owner == SessionOwner.None) "Unlocked" else "Locked"
-            )
-            TaskDeviceSelectorSection(
-                taskName = "Tunnel",
-                devices = devices,
-                selectedDeviceId = selectedDeviceId,
-                onSelectDevice = onSelectDevice
-            )
-            OutlinedTextField(
-                value = baudRateDraft,
-                onValueChange = { baudRateDraft = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Baud rate") },
-                isError = baudRate == null,
-                supportingText = {
-                    Text(
-                        if (baudRate == null) {
-                            "Enter a positive baud rate"
-                        } else {
-                            "Tunnel serial speed"
-                        }
-                    )
-                }
-            )
-        }
-        TaskCard(
-            title = "Tunnel link",
-            subtitle = null
-        ) {
-            TunnelDiagnosticsSection(tunnelDiagnostics = tunnelDiagnostics)
+        CompactDevicePanel(
+            tag = "tunnel_device_panel",
+            devices = devices,
+            selectedDevice = selectedDevice,
+            selectedDeviceId = selectedDeviceId,
+            baudLabel = baudRateDraft,
+            permissionGranted = devices.any { it.hasPermission },
+            emptyText = lockedMessage ?: "No serial target detected.",
+            onSelectDevice = onSelectDevice,
+            onRefresh = onRefresh
+        )
+        TunnelEndpointPanel(
+            endpointLabel = endpointLabel,
+            onOpenEndpoint = {},
+            modifier = Modifier.testTag("tunnel_endpoint_panel")
+        )
+        TunnelStatusPanel(
+            tunnelDiagnostics = tunnelDiagnostics,
+            canDisconnect = canDisconnect,
+            onDisconnect = onDisconnect,
+            modifier = Modifier.testTag("tunnel_status_panel")
+        )
+        if (showPrimaryAction) {
             TaskPrimaryButton(
-                text = "Start tunnel",
-                enabled = selectedDevice != null && baudRate != null && owner == SessionOwner.None,
+                text = "Connect",
+                enabled = selectedDevice != null && baudRate != null && owner != SessionOwner.Flash,
+                modifier = Modifier.testTag("tunnel_primary_action"),
                 onClick = {
                     val device = selectedDevice ?: return@TaskPrimaryButton
                     val selectedBaudRate = baudRate ?: return@TaskPrimaryButton
                     onStartTunnel(device, selectedBaudRate)
                 }
-            )
-            TaskSecondaryButton(
-                text = "Disconnect tunnel",
-                enabled = owner == SessionOwner.Tunnel || connectionState == MonitorConnectionState.ReconnectingTunnel,
-                onClick = onDisconnect
-            )
-            TaskSecondaryButton(text = "Refresh USB devices", onClick = onRefresh)
-        }
-    }
-}
-
-@Composable
-private fun TunnelDiagnosticsSection(tunnelDiagnostics: TunnelDiagnostics) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MetricRow(
-            "In ${tunnelDiagnostics.inboundFrames}/${tunnelDiagnostics.inboundBytes}B",
-            "Out ${tunnelDiagnostics.outboundFrames}/${tunnelDiagnostics.outboundBytes}B"
-        )
-        Text("Last event: ${tunnelDiagnostics.lastEvent ?: "No tunnel activity yet"}")
-        tunnelDiagnostics.lastError?.takeIf { it.isNotBlank() }?.let { error ->
-            Text(
-                "Last error: $error",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium
             )
         }
     }
@@ -162,16 +160,15 @@ internal fun FlashTaskPage(
     flashProgress: FlashProgress?,
     errorMessage: String?,
     owner: SessionOwner = SessionOwner.None,
-    connectionState: MonitorConnectionState = MonitorConnectionState.Idle
+    connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
+    showPrimaryAction: Boolean = true
 ) {
     val presenter = remember(projectRepository) { ProjectListPresenter(projectRepository) }
     val projectState by produceState(initialValue = ProjectListUiState(), key1 = baseUrl) {
         value = presenter.load(baseUrl)
     }
-    var selectedDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDeviceId by rememberSaveable { mutableStateOf<String?>(devices.firstOrNull()?.deviceId) }
     var selectedProjectId by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedDevice = devices.firstOrNull { it.deviceId == selectedDeviceId }
-    val selectedProject = projectState.projects.firstOrNull { it.id == selectedProjectId }
 
     FlashTaskPage(
         devices = devices,
@@ -186,8 +183,8 @@ internal fun FlashTaskPage(
             }
         },
         onStartFlash = {
-            val device = selectedDevice ?: return@FlashTaskPage
-            val project = selectedProject ?: return@FlashTaskPage
+            val device = devices.firstOrNull { it.deviceId == selectedDeviceId } ?: return@FlashTaskPage
+            val project = projectState.projects.firstOrNull { it.id == selectedProjectId } ?: return@FlashTaskPage
             scope.launch {
                 runtime.startFlash(device, baseUrl, project, baudRate = project.baudRate)
             }
@@ -197,7 +194,8 @@ internal fun FlashTaskPage(
         owner = owner,
         connectionState = connectionState,
         selectedDeviceId = selectedDeviceId,
-        onSelectDevice = { selectedDeviceId = it }
+        onSelectDevice = { selectedDeviceId = it },
+        showPrimaryAction = showPrimaryAction
     )
 }
 
@@ -216,126 +214,418 @@ internal fun FlashTaskPage(
     owner: SessionOwner = SessionOwner.None,
     connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
     selectedDeviceId: String? = null,
-    onSelectDevice: (String) -> Unit = {}
+    onSelectDevice: (String) -> Unit = {},
+    showPrimaryAction: Boolean = true
 ) {
     val selectedProject = projectState.projects.firstOrNull { it.id == selectedProjectId }
     val selectedDevice = devices.firstOrNull { it.deviceId == selectedDeviceId }
+    val canCancel = owner == SessionOwner.Flash || connectionState == MonitorConnectionState.Flashing
 
     TaskPageFrame(
         title = "Flash",
-        subtitle = "Compact the project, target, and progress story into one mobile execution surface."
+        subtitle = "Keep project readiness, artifact visibility, and execution status inside one task surface."
     ) {
-        TaskHero(title = "Flash")
-        TaskCard(
-            title = "Serial target",
-            subtitle = lockedMessage ?: connectionSummary(owner, connectionState)
-        ) {
-            MetricRow(
-                formatDeviceIdentity(selectedDevice),
-                selectedProject?.chip?.uppercase() ?: "No project",
-                if (selectedProject == null) "Pending" else "Ready"
-            )
-            TaskDeviceSelectorSection(
-                taskName = "Flash",
-                devices = devices,
-                selectedDeviceId = selectedDeviceId,
-                onSelectDevice = onSelectDevice
-            )
-        }
-        TaskCard(
-            title = "Project readiness",
-            subtitle = "Selected project: ${selectedProject?.name ?: "No project selected"}"
-        ) {
-            FlashProjectSection(
-                projectState = projectState,
-                selectedProjectId = selectedProjectId,
-                onSelectProject = onSelectProject
-            )
-            flashProgress?.let { progress ->
-                Text("Flash phase: ${progress.phase}")
-                Text("Flash progress: ${progress.percent}%")
-                progress.detail?.takeIf { it.isNotBlank() }?.let { detail ->
-                    Text("Detail: $detail")
-                }
-            }
-            errorMessage?.takeIf { it.isNotBlank() }?.let { message ->
-                Text(
-                    message,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+        CompactDevicePanel(
+            tag = "flash_device_panel",
+            devices = devices,
+            selectedDevice = selectedDevice,
+            selectedDeviceId = selectedDeviceId,
+            baudLabel = selectedProject?.baudRate?.toString() ?: "2000000",
+            permissionGranted = devices.any { it.hasPermission },
+            emptyText = lockedMessage ?: "No serial target detected.",
+            onSelectDevice = onSelectDevice,
+            onRefresh = onRefresh
+        )
+        FlashProjectPanel(
+            projectState = projectState,
+            selectedProject = selectedProject,
+            onSelectProject = onSelectProject,
+            canCancel = canCancel,
+            onCancelFlash = onCancelFlash,
+            modifier = Modifier.testTag("flash_project_panel")
+        )
+        FlashProgressPanel(
+            flashProgress = flashProgress,
+            errorMessage = errorMessage,
+            modifier = Modifier.testTag("flash_progress_panel")
+        )
+        if (showPrimaryAction) {
             TaskPrimaryButton(
                 text = "Start flash",
-                enabled = selectedDevice != null && selectedProject != null && owner == SessionOwner.None,
+                enabled = selectedDevice != null && selectedProject != null && owner != SessionOwner.Tunnel,
+                modifier = Modifier.testTag("flash_primary_action"),
                 onClick = onStartFlash
             )
-            TaskSecondaryButton(
-                text = "Cancel flash",
-                enabled = owner == SessionOwner.Flash || connectionState == MonitorConnectionState.Flashing,
-                onClick = onCancelFlash
-            )
-            TaskSecondaryButton(text = "Refresh USB devices", onClick = onRefresh)
         }
     }
 }
 
 @Composable
-private fun TaskDeviceSelectorSection(
-    taskName: String,
+private fun CompactDevicePanel(
+    tag: String,
     devices: List<UsbSerialDevice>,
+    selectedDevice: UsbSerialDevice?,
     selectedDeviceId: String?,
-    onSelectDevice: (String) -> Unit
+    baudLabel: String,
+    permissionGranted: Boolean,
+    emptyText: String,
+    onSelectDevice: (String) -> Unit,
+    onRefresh: () -> Unit
 ) {
-    if (devices.isEmpty()) {
-        Text("No USB serial devices found. Attach an OTG serial adapter and refresh.")
-        return
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        devices.forEach { device ->
-            SelectableDeviceCard(
-                title = device.displayName,
-                supporting = "VID:PID ${device.vendorId}:${device.productId}  Perm ${device.hasPermission}",
-                selected = selectedDeviceId == device.deviceId,
-                actionLabel = if (selectedDeviceId == device.deviceId) {
-                    "$taskName uses ${device.displayName}"
-                } else {
-                    "Select ${device.displayName} for $taskName"
-                },
-                onClick = { onSelectDevice(device.deviceId) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun FlashProjectSection(
-    projectState: ProjectListUiState,
-    selectedProjectId: String?,
-    onSelectProject: (ProjectSummary) -> Unit
-) {
-    when {
-        projectState.isLoading -> Text("Loading project artifacts...")
-        projectState.errorMessage != null -> Text(
-            projectState.errorMessage.orEmpty(),
-            color = MaterialTheme.colorScheme.error
-        )
-        projectState.projects.isEmpty() -> Text("No projects available for flashing.")
-        else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            projectState.projects.forEach { project ->
-                SelectableDeviceCard(
-                    title = project.name,
-                    supporting = "Chip ${project.chip}  Artifacts ${project.firmwareCount}",
-                    selected = selectedProjectId == project.id,
-                    actionLabel = if (selectedProjectId == project.id) {
-                        "Selected for flashing"
-                    } else {
-                        "Select for flashing"
-                    },
-                    onClick = { onSelectProject(project) }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(tag),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Memory,
+                    contentDescription = "Device target",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp)
+                )
+                CompactPanelField(
+                    text = formatDeviceIdentity(selectedDevice),
+                    modifier = Modifier.weight(1f)
+                )
+                CompactPanelField(
+                    text = baudLabel,
+                    modifier = Modifier.weight(0.72f)
                 )
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CompactPermissionStatus(granted = permissionGranted)
+                IconButton(onClick = onRefresh) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Refresh devices"
+                    )
+                }
+            }
+            if (devices.isEmpty()) {
+                Text(
+                    text = emptyText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            } else if (devices.size > 1 || !devices.all { it.hasPermission }) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    devices.forEach { device ->
+                        SelectableDeviceCard(
+                            title = device.displayName,
+                            supporting = "VID:PID ${device.vendorId}:${device.productId}  Permission ${device.hasPermission}",
+                            selected = selectedDeviceId == device.deviceId,
+                            actionLabel = if (selectedDeviceId == device.deviceId) {
+                                "Selected"
+                            } else {
+                                "Select device"
+                            },
+                            onClick = { onSelectDevice(device.deviceId) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactPanelField(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = Icons.Filled.ArrowDropDown,
+                contentDescription = "Open selector",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactPermissionStatus(granted: Boolean) {
+    val accent = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = if (granted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+            contentDescription = if (granted) "Permission granted" else "Permission pending",
+            tint = accent,
+            modifier = Modifier.size(24.dp)
+        )
+        Text(
+            text = if (granted) "PERMISSION GRANTED" else "PERMISSION PENDING",
+            color = accent,
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp)
+        )
+    }
+}
+
+@Composable
+private fun TunnelEndpointPanel(
+    endpointLabel: String,
+    onOpenEndpoint: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.SettingsEthernet,
+                contentDescription = "Tunnel endpoint",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp)
+            )
+            CompactPanelField(
+                text = endpointLabel.ifBlank { "No endpoint configured" },
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onOpenEndpoint) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Launch,
+                    contentDescription = "Open endpoint"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TunnelStatusPanel(
+    tunnelDiagnostics: TunnelDiagnostics,
+    canDisconnect: Boolean,
+    onDisconnect: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Tunnel status", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "socket and serial state stay local to this task",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onDisconnect, enabled = canDisconnect) {
+                    Icon(
+                        imageVector = Icons.Filled.StopCircle,
+                        contentDescription = "Disconnect tunnel"
+                    )
+                }
+            }
+            MetricRow(
+                "In ${tunnelDiagnostics.inboundFrames}/${tunnelDiagnostics.inboundBytes}B",
+                "Out ${tunnelDiagnostics.outboundFrames}/${tunnelDiagnostics.outboundBytes}B"
+            )
+            StatusLine(text = tunnelDiagnostics.lastEvent ?: "No tunnel activity yet")
+            StatusLine(text = tunnelDiagnostics.lastError ?: "No tunnel error")
+        }
+    }
+}
+
+@Composable
+private fun FlashProjectPanel(
+    projectState: ProjectListUiState,
+    selectedProject: ProjectSummary?,
+    onSelectProject: (ProjectSummary) -> Unit,
+    canCancel: Boolean,
+    onCancelFlash: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.FolderOpen,
+                    contentDescription = "Project selector",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp)
+                )
+                CompactPanelField(
+                    text = selectedProject?.name ?: projectState.projects.firstOrNull()?.name ?: "No project selected",
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onCancelFlash, enabled = canCancel) {
+                    Icon(
+                        imageVector = Icons.Filled.StopCircle,
+                        contentDescription = "Cancel flash"
+                    )
+                }
+            }
+            when {
+                projectState.isLoading -> {
+                    Text("Loading project artifacts...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                projectState.errorMessage != null -> {
+                    Text(
+                        projectState.errorMessage.orEmpty(),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                selectedProject == null -> {
+                    Text("No project selected", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (projectState.projects.isNotEmpty()) {
+                        projectState.projects.forEach { project ->
+                            SelectableDeviceCard(
+                                title = project.name,
+                                supporting = "Chip ${project.chip}  Artifacts ${project.firmwareCount}",
+                                selected = false,
+                                actionLabel = "Select project",
+                                onClick = { onSelectProject(project) }
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    Text(
+                        "READY TO FLASH",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp)
+                    )
+                    Text(
+                        "Artifacts: ${selectedProject.firmwareCount}    Erase: ${selectedProject.erase}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        selectedProject.firmware.forEach { artifact ->
+                            StatusLine(text = artifact.name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlashProgressPanel(
+    flashProgress: FlashProgress?,
+    errorMessage: String?,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Progress", style = MaterialTheme.typography.titleMedium)
+            if (flashProgress == null) {
+                StatusLine(text = errorMessage ?: "waiting")
+            } else {
+                StatusLine(text = "phase: ${flashProgress.phase}")
+                StatusLine(text = "${flashProgress.percent}%")
+                flashProgress.detail?.takeIf { it.isNotBlank() }?.let { detail ->
+                    StatusLine(text = "detail: $detail")
+                }
+            }
+            errorMessage?.takeIf { it.isNotBlank() && flashProgress != null }?.let { message ->
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusLine(text: String) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 40.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace
+            )
         }
     }
 }

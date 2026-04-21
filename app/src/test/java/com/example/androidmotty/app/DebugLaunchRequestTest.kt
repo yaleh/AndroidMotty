@@ -63,6 +63,35 @@ class DebugLaunchRequestTest {
     }
 
     @Test
+    fun `parse accepts prototype review states for tunnel and flash only on matching routes`() {
+        val tunnelRequest = DebugLaunchRequest.parse(
+            rawRoute = "tunnel",
+            rawBaseUrl = null,
+            rawTunnelReviewState = "prototype"
+        )
+        val flashRequest = DebugLaunchRequest.parse(
+            rawRoute = "flash",
+            rawBaseUrl = null,
+            rawFlashReviewState = "prototype"
+        )
+        val monitorIgnoringTunnelState = DebugLaunchRequest.parse(
+            rawRoute = "monitor",
+            rawBaseUrl = null,
+            rawTunnelReviewState = "prototype"
+        )
+        val tunnelIgnoringFlashState = DebugLaunchRequest.parse(
+            rawRoute = "tunnel",
+            rawBaseUrl = null,
+            rawFlashReviewState = "prototype"
+        )
+
+        assertEquals(ScreenReviewState.Prototype, tunnelRequest.tunnelReviewState)
+        assertEquals(ScreenReviewState.Prototype, flashRequest.flashReviewState)
+        assertNull(monitorIgnoringTunnelState.tunnelReviewState)
+        assertNull(tunnelIgnoringFlashState.flashReviewState)
+    }
+
+    @Test
     fun `parse falls back to runtime review state for unsupported monitor review state`() {
         val request = DebugLaunchRequest.parse(
             rawRoute = "monitor",
@@ -72,5 +101,22 @@ class DebugLaunchRequestTest {
 
         assertEquals(MonitorReviewState.Runtime, request.monitorReviewState)
         assertTrue(request.isReviewStateRequest.not())
+    }
+
+    @Test
+    fun `parse falls back to runtime review state for unsupported tunnel and flash review state`() {
+        val tunnelRequest = DebugLaunchRequest.parse(
+            rawRoute = "tunnel",
+            rawBaseUrl = null,
+            rawTunnelReviewState = "invalid"
+        )
+        val flashRequest = DebugLaunchRequest.parse(
+            rawRoute = "flash",
+            rawBaseUrl = null,
+            rawFlashReviewState = "invalid"
+        )
+
+        assertEquals(ScreenReviewState.Runtime, tunnelRequest.tunnelReviewState)
+        assertEquals(ScreenReviewState.Runtime, flashRequest.flashReviewState)
     }
 }

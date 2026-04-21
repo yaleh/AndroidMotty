@@ -31,6 +31,17 @@ fun taskNavigationLockedMessage(sessionOwner: SessionOwner): String? {
     }
 }
 
+fun taskNavigationLockedMessageForRoute(
+    currentRoute: String?,
+    sessionOwner: SessionOwner
+): String? {
+    return if (sessionOwner == SessionOwner.None || currentRoute == sessionOwner.route) {
+        null
+    } else {
+        taskNavigationLockedMessage(sessionOwner)
+    }
+}
+
 fun canOpenSettings(sessionOwner: SessionOwner): Boolean = true
 
 private val SessionOwner.displayName: String
@@ -39,4 +50,12 @@ private val SessionOwner.displayName: String
         SessionOwner.Monitor -> "Monitor"
         SessionOwner.Tunnel -> "Tunnel"
         SessionOwner.Flash -> "Flash"
+    }
+
+private val SessionOwner.route: String?
+    get() = when (this) {
+        SessionOwner.None -> null
+        SessionOwner.Monitor -> AppDestination.Monitor.route
+        SessionOwner.Tunnel -> AppDestination.Tunnel.route
+        SessionOwner.Flash -> AppDestination.Flash.route
     }

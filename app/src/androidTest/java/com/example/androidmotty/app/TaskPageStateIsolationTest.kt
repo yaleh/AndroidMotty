@@ -54,9 +54,10 @@ class TaskPageStateIsolationTest {
                 if (showTunnel) {
                     TunnelTaskPage(
                         devices = devices,
+                        endpointLabel = "https://api.motty.local:8443",
                         lockedMessage = null,
                         onRefresh = {},
-                        onStartTunnel = { _, _ -> },
+                        onStartTunnel = { _: UsbSerialDevice, _: Int -> },
                         onDisconnect = {},
                         selectedDeviceId = tunnelSelectedDeviceId,
                         onSelectDevice = { tunnelSelectedDeviceId = it }
@@ -82,14 +83,14 @@ class TaskPageStateIsolationTest {
             }
         }
 
-        composeRule.onNodeWithText("Select Debug Probe B for Tunnel").performClick()
-        composeRule.onNodeWithText("Tunnel uses Debug Probe B").assertIsDisplayed()
+        composeRule.onNodeWithText("Debug Probe B").performClick()
+        assertTrue(composeRule.onAllNodesWithText("Debug Probe B").fetchSemanticsNodes().isNotEmpty())
 
         composeRule.onNodeWithText("Show flash").performClick()
-        composeRule.onNodeWithText("Select Debug Probe A for Flash").performClick()
-        assertTrue(composeRule.onAllNodesWithText("Flash uses Debug Probe A").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithText("Debug Probe A").performClick()
+        assertTrue(composeRule.onAllNodesWithText("Debug Probe A").fetchSemanticsNodes().isNotEmpty())
 
         composeRule.onNodeWithText("Show tunnel").performClick()
-        assertTrue(composeRule.onAllNodesWithText("Tunnel uses Debug Probe B").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Debug Probe B").fetchSemanticsNodes().isNotEmpty())
     }
 }

@@ -47,4 +47,22 @@ class TaskNavigationLockTest {
         assertTrue(canOpenSettings(SessionOwner.Tunnel))
         assertTrue(canOpenSettings(SessionOwner.Flash))
     }
+
+    @Test
+    fun `active task route does not render a redundant top-level lock message`() {
+        assertEquals(
+            null,
+            taskNavigationLockedMessageForRoute(
+                currentRoute = AppDestination.Flash.route,
+                sessionOwner = SessionOwner.Flash
+            )
+        )
+        assertEquals(
+            "Flash owns the serial session. Disconnect or cancel it before switching tasks.",
+            taskNavigationLockedMessageForRoute(
+                currentRoute = AppDestination.Monitor.route,
+                sessionOwner = SessionOwner.Flash
+            )
+        )
+    }
 }

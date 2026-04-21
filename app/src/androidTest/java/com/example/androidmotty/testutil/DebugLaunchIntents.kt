@@ -8,7 +8,9 @@ object DebugLaunchIntents {
     fun mainActivity(
         route: String? = null,
         baseUrl: String? = null,
-        monitorReviewState: String? = null
+        monitorReviewState: String? = null,
+        tunnelReviewState: String? = null,
+        flashReviewState: String? = null
     ): Intent {
         return Intent(Intent.ACTION_MAIN).apply {
             setClassName(
@@ -20,6 +22,8 @@ object DebugLaunchIntents {
             route?.let { putExtra(DebugLaunchRequest.EXTRA_ROUTE, it) }
             baseUrl?.let { putExtra(DebugLaunchRequest.EXTRA_BASE_URL, it) }
             monitorReviewState?.let { putExtra(DebugLaunchRequest.EXTRA_MONITOR_REVIEW_STATE, it) }
+            tunnelReviewState?.let { putExtra(DebugLaunchRequest.EXTRA_TUNNEL_REVIEW_STATE, it) }
+            flashReviewState?.let { putExtra(DebugLaunchRequest.EXTRA_FLASH_REVIEW_STATE, it) }
         }
     }
 }

@@ -439,3 +439,65 @@ Architect check for this phase:
 - `P4-S2` partially satisfied: final parity refinements materially reduced remaining drift in preview and Android
 - `P4-S3` satisfied for evidence capture and documentation: fresh browser and emulator runtime/prototype artifacts were captured and reviewed against the prototype
 - strict architect disposition: `006-monitor-prototype-fidelity` is not yet eligible for a "fully closed" sign-off because the preview device-field wrap and Android task-bar segmentation are still visible prototype deviations rather than proven platform constraints
+
+## 2026-04-21 Tunnel And Flash Prototype Fidelity Iteration
+
+Plan:
+
+- `docs/plans/005-mobile-frontend-alignment.md`
+- phase focus: `P4-S2` and `P4-S3` for `tunnel` and `flash`
+
+Artifacts reviewed in this iteration:
+
+- `mobile-home.png`
+- `mobile-flash.png`
+- `.codex-artifacts/preview-tunnel-prototype-current.png`
+- `.codex-artifacts/preview-flash-prototype-current.png`
+- `.codex-artifacts/android-tunnel-prototype-current.png`
+- `.codex-artifacts/android-flash-prototype-current.png`
+
+Runtime and review-state setup:
+
+- added deterministic Android debug review-state parsing for `tunnel` and `flash`
+- added deterministic preview catalog states for `tunnel` and `flash`
+- emulator review used debug launches with:
+  - `--es debug_route tunnel --es debug_tunnel_review_state prototype`
+  - `--es debug_route flash --es debug_flash_review_state prototype`
+- preview review used:
+  - `http://127.0.0.1:3004/?screen=tunnel&state=prototype`
+  - `http://127.0.0.1:3004/?screen=flash&state=prototype`
+
+TDD coverage executed in this iteration:
+
+- `.\gradlew.bat app:testDebugUnitTest --tests com.example.androidmotty.app.DebugLaunchRequestTest --tests com.example.androidmotty.app.MobilePreviewCatalogTest --tests com.example.androidmotty.app.AppShellTest`
+- `.\gradlew.bat app:testDebugUnitTest --tests com.example.androidmotty.app.TaskNavigationLockTest`
+- `.\gradlew.bat app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.androidmotty.app.TunnelTaskPageTest,com.example.androidmotty.app.FlashTaskPageTest,com.example.androidmotty.app.TaskPageStateIsolationTest,com.example.androidmotty.app.TaskDestinationScaffoldTest'`
+
+Changes made in this iteration:
+
+- extended `DebugLaunchRequest` so `tunnel` and `flash` can enter deterministic prototype review states without affecting production defaults
+- rebuilt Android `TunnelTaskPage` around a compact device panel, dedicated endpoint panel, tunnel-status surface, and fixed bottom primary CTA
+- rebuilt Android `FlashTaskPage` around a compact device panel, project/artifact surface, progress surface, and fixed bottom primary CTA
+- removed the always-visible top lock warning from the active task surface; task ownership is now expressed through disabled peer tabs and local task controls instead of a redundant red banner
+- aligned preview `tunnel` and `flash` prototype screens to the new review-state structure so browser and Android evidence can be compared against the same source screenshots
+
+Observed visual improvements:
+
+- Android `tunnel` now starts with a monitor-like compact serial panel and a dedicated endpoint card instead of stacked `Serial target` / `Tunnel link` form cards
+- Android `flash` now keeps project selection, artifact visibility, and progress in task-local surfaces instead of the previous generic `Project readiness` card
+- both Android task pages now use fixed bottom primary CTAs, materially closer to the prototype hierarchy
+- preview and Android now both expose deterministic prototype paths for `tunnel` and `flash`, which was missing before this iteration
+
+Residual drift still visible after this iteration:
+
+- Android bottom navigation remains more segmented and card-like than the flatter prototype navigation
+- Android `tunnel` still shows a full tunnel-status card above the fold, while the current prototype screenshot emphasizes only the top serial panel plus endpoint card in the first-screen composition
+- Android prototype review copy is still not fully closed: emulator evidence continued to show runtime-derived labels such as `USB Serial`, `2000000`, and `demo-board` in places where the review fixtures were intended to move closer to the prototype
+- preview still renders section titles such as `Serial target`, `Project`, and `Artifacts`, so it remains structurally useful for review but not yet visually as terse as the prototype screenshots
+- real-device validation is currently blocked at install time on `10.64.240.120:33099`; `adb install` and `pm install` both stalled behind the OEM install path, so fresh in-app screenshots from that device were not obtainable in this iteration
+
+Architect disposition:
+
+- phase partially complete
+- `P4-S2` is materially advanced for `tunnel` and `flash`: the old long-form task cards are gone, the CTA hierarchy is corrected, and the surfaces now respect the task-oriented proposal much more closely
+- `P4-S3` is not ready for full close because visible prototype-copy drift remains in Android review state, preview terseness still lags the prototype, and real-device evidence for the new UI could not be captured end-to-end

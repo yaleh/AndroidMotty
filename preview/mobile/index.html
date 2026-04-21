@@ -43,22 +43,56 @@
           }
         },
         "tunnel": {
-          "eyebrow": "Tunnel",
-          "topCardTitle": "Serial target",
-          "subtitle": "USB Serial  1A86:7523",
-          "summary": ["Baud 2000000", "Owner none"],
-          "contentTitle": "Tunnel link",
-          "contentBody": ["Inbound 12/992B", "Outbound 10/744B", "Last event: WebSocket opened"],
-          "primaryAction": "Start tunnel"
+          "defaultState": "runtime",
+          "states": {
+            "runtime": {
+              "eyebrow": "Tunnel",
+              "topCardTitle": "Serial target",
+              "subtitle": "No device selected",
+              "summary": ["2000000", "UNLOCKED"],
+              "contentTitle": "Tunnel link",
+              "contentBody": ["Inbound 0/0B", "Outbound 0/0B", "Last event: No tunnel activity yet"],
+              "primaryAction": "Start tunnel"
+            },
+            "prototype": {
+              "eyebrow": "Tunnel",
+              "topCardTitle": "Serial target",
+              "subtitle": "1A86:7523 bl616",
+              "summary": ["115200", "PERMISSION GRANTED"],
+              "contentTitle": "Tunnel status",
+              "contentBody": ["socket: connected", "serial: reconnecting", "last error: timeout"],
+              "secondaryTitle": "Bridge log",
+              "secondaryBody": ["opened", "reconnecting..."],
+              "primaryAction": "Connect"
+            }
+          }
         },
         "flash": {
-          "eyebrow": "Flash",
-          "topCardTitle": "Serial target",
-          "subtitle": "BL616 target ready",
-          "summary": ["webesp", "3 artifacts"],
-          "contentTitle": "Project readiness",
-          "contentBody": ["State: Ready to flash", "Artifact summary stays inside the task card", "Progress surface remains stable during writes"],
-          "primaryAction": "Start flash"
+          "defaultState": "runtime",
+          "states": {
+            "runtime": {
+              "eyebrow": "Flash",
+              "topCardTitle": "Serial target",
+              "subtitle": "No device selected",
+              "summary": ["No project", "PENDING"],
+              "contentTitle": "Project readiness",
+              "contentBody": ["No project selected", "No artifact summary yet", "Progress appears after flashing starts"],
+              "primaryAction": "Start flash"
+            },
+            "prototype": {
+              "eyebrow": "Flash",
+              "topCardTitle": "Serial target",
+              "subtitle": "1A86:7523 bl616",
+              "summary": ["115200", "READY TO FLASH"],
+              "contentTitle": "Project",
+              "contentBody": ["bl616-main_v1.2", "Artifacts: 3", "Erase: chip erase"],
+              "secondaryTitle": "Artifacts",
+              "secondaryBody": ["firmware_image.bin", "checksum.sha256", "application_config.json"],
+              "tertiaryTitle": "Progress",
+              "tertiaryBody": ["phase: write", "62%", "detail: 0x2300"],
+              "primaryAction": "Start flash"
+            }
+          }
         },
         "settings": {
           "eyebrow": "Settings",
