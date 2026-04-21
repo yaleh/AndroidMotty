@@ -31,7 +31,8 @@ Stages:
 Acceptance criteria:
 
 - valid configuration launches directly into `monitor`
-- invalid or missing configuration still routes to `config`
+- missing persisted configuration launches into `monitor` through the later default-endpoint fallback semantics from Plan 008
+- `config` remains the settings/edit route rather than a mandatory first-run gate
 - top-level UI exposes `monitor`, `tunnel`, and `flash` as peer task destinations
 - no dedicated `home` / `workbench` route is introduced
 - touched route-selection logic has >=80% unit coverage

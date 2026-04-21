@@ -5,9 +5,9 @@ import org.junit.Test
 
 class AppShellTest {
     @Test
-    fun `start destination is config when base url missing`() {
+    fun `start destination is monitor when base url missing because default endpoint applies`() {
         assertEquals(
-            AppDestination.Config.route,
+            AppDestination.Monitor.route,
             AppShell.startDestination(baseUrl = null, debugLaunchRequest = DebugLaunchRequest())
         )
     }
@@ -41,6 +41,39 @@ class AppShellTest {
             AppShell.effectiveBaseUrl(
                 persistedBaseUrl = "http://transformer.jx.lrfz.com:8765",
                 debugLaunchRequest = DebugLaunchRequest(baseUrlOverride = "http://192.168.3.246:8765")
+            )
+        )
+    }
+
+    @Test
+    fun `effective base url falls back to default when persisted value is missing`() {
+        assertEquals(
+            "http://localhost",
+            AppShell.effectiveBaseUrl(
+                persistedBaseUrl = null,
+                debugLaunchRequest = DebugLaunchRequest()
+            )
+        )
+    }
+
+    @Test
+    fun `effective base url treats invalid persisted value as absent`() {
+        assertEquals(
+            "http://localhost",
+            AppShell.effectiveBaseUrl(
+                persistedBaseUrl = "motty.local",
+                debugLaunchRequest = DebugLaunchRequest()
+            )
+        )
+    }
+
+    @Test
+    fun `effective base url source reports default fallback`() {
+        assertEquals(
+            "default",
+            AppShell.effectiveBaseUrlSource(
+                persistedBaseUrl = null,
+                debugLaunchRequest = DebugLaunchRequest()
             )
         )
     }

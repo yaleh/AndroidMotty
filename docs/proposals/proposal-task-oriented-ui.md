@@ -162,9 +162,9 @@ Frequency:
 
 Desired flow:
 
-1. if no valid service URL exists, force the config/setup route
-2. once saved, return to normal task-oriented navigation
-3. after setup, service URL editing becomes a settings action, not a primary CTA
+1. if no persisted service URL exists, use the product default endpoint and enter the normal task-oriented navigation flow
+2. if the user needs to change or recover the endpoint, open the settings/config route explicitly
+3. service URL editing remains a settings action, not a primary CTA
 
 ---
 
@@ -189,7 +189,7 @@ Reference prototype:
 Recommended default:
 
 - `monitor` when configuration is valid
-- `config` only when configuration is missing or invalid
+- `config` only when the user explicitly opens settings or needs recovery/edit flow semantics
 
 This is more direct and more honest than the current `projects -> monitor` flow.
 
@@ -341,7 +341,8 @@ Once a valid service URL exists, editing it should become a secondary action.
 
 Recommended behavior:
 
-- invalid or missing config still routes to setup first
+- missing persisted config falls back to the built-in default endpoint instead of blocking app entry
+- invalid persisted config should be treated as absent for startup resolution and corrected through settings if needed
 - after setup, editing the default service URL lives in settings/app-bar/overflow
 - `tunnel` and `flash` can display the current endpoint prominently because they depend on it more directly
 - if per-task override is allowed, it must be explicit and temporary, not a silent rewrite of global config

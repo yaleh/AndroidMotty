@@ -11,7 +11,7 @@
 
 The repository now has a clear debug-and-test strategy in `docs/debug-and-test-strategy.md`: prefer semantic, scriptable validation over fragile coordinate tapping. That document correctly identifies a current structural gap: the app can be launched, but cannot yet be driven directly to meaningful debug states through component-semantic entry points such as deep links, explicit debug intents, or debug broadcasts.
 
-Today, the app exposes only a launcher `MainActivity` in `app/src/main/AndroidManifest.xml`. `MainActivity` simply creates `AppShell`, and `AppShell` builds a Compose `NavHost` with internal routes for `config`, `projects`, and `monitor`. None of those routes are externally addressable through an intent contract. As a result:
+Today, the app exposes only a launcher `MainActivity` in `app/src/main/AndroidManifest.xml`. `MainActivity` simply creates `AppShell`, and `AppShell` builds a Compose `NavHost` with internal routes for `config`, `monitor`, `tunnel`, and `flash`. None of those routes are externally addressable through an intent contract. As a result:
 
 - instrumentation must still navigate through the visible UI even when the actual target is only the monitor route
 - real-device validation wastes time on repeated path setup instead of validating the actual behavior under test
@@ -32,7 +32,7 @@ The missing piece is an explicit, debug-safe semantic control plane at the app b
 
 This proposal aims to add a debug-only semantic entry-point layer that:
 
-1. lets host tools and instrumentation jump directly to `config`, `projects`, or `monitor`
+1. lets host tools and instrumentation jump directly to `config`, `monitor`, `tunnel`, or `flash`
 2. allows tests to set core debug preconditions, especially service base URL and initial route, without replaying the full UI path
 3. adds a small, auditable set of debug-only triggers that align with existing runtime boundaries instead of bypassing them
 4. improves observability of route and session state during automated and manual validation
@@ -56,7 +56,7 @@ The app should accept a limited debug contract through `MainActivity` and `AppSh
 
 That contract should be debug-only in practice and support at least:
 
-- initial route selection: `config`, `projects`, `monitor`
+- initial route selection: `config`, `monitor`, `tunnel`, `flash`
 - optional base URL override
 - optional request to land on the monitor screen in a known testable configuration
 
@@ -79,7 +79,7 @@ Expected responsibilities:
 
 This preserves one navigation authority instead of introducing a parallel debug router.
 
-One implementation constraint is already visible in the current code: `ServiceConfigStore` only exposes `loadBaseUrl()` and `saveBaseUrl(baseUrl)`. The first iteration should therefore distinguish clearly between:
+One implementation constraint is already visible in the current code: `ServiceConfigStore` remains centered on persisted default-endpoint storage, even after later history support was added. The first iteration should therefore distinguish clearly between:
 
 - persisted base URL chosen by the user, and
 - temporary debug override applied for the current launch or test
@@ -93,7 +93,7 @@ Broadcast-based triggers are useful for host-driven scripts, but they are also t
 Recommended actions:
 
 - set or clear the configured base URL
-- request route navigation to `config`, `projects`, or `monitor`
+- request route navigation to `config`, `monitor`, `tunnel`, or `flash`
 - request a diagnostic dump of current route and high-level session state into logs
 
 Rejected actions for this proposal:
@@ -113,8 +113,9 @@ Deep links are appropriate when the desired operation is effectively navigation.
 For this repository, deep links should map only to:
 
 - entering `config`
-- entering `projects`
 - entering `monitor`
+- entering `tunnel`
+- entering `flash`
 - optionally preloading a base URL or a small debug route argument
 
 That makes deep links useful for:

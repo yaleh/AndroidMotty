@@ -17,9 +17,64 @@ class SharedPreferencesServiceConfigStoreTest {
     fun `save base url persists normalized value`() {
         val store = SharedPreferencesServiceConfigStore(FakeSharedPreferences())
 
-        store.saveBaseUrl("http://192.168.3.246:8765")
+        store.saveBaseUrl(" http://localhost/ ")
 
-        assertEquals("http://192.168.3.246:8765", store.loadBaseUrl())
+        assertEquals("http://localhost", store.loadBaseUrl())
+    }
+
+    @Test
+    fun `save base url promotes normalized value to history front`() {
+        val store = SharedPreferencesServiceConfigStore(FakeSharedPreferences())
+
+        store.saveBaseUrl(" http://first.local/ ")
+        store.saveBaseUrl("http://second.local")
+
+        assertEquals(
+            listOf("http://second.local", "http://first.local"),
+            store.loadBaseUrlHistory()
+        )
+    }
+
+    @Test
+    fun `save base url deduplicates history by normalized value`() {
+        val store = SharedPreferencesServiceConfigStore(FakeSharedPreferences())
+
+        store.saveBaseUrl("http://first.local")
+        store.saveBaseUrl(" http://first.local/ ")
+
+        assertEquals(listOf("http://first.local"), store.loadBaseUrlHistory())
+    }
+
+    @Test
+    fun `history is capped to most recent entries`() {
+        val store = SharedPreferencesServiceConfigStore(FakeSharedPreferences())
+
+        (1..10).forEach { index ->
+            store.saveBaseUrl("http://host$index.local")
+        }
+
+        assertEquals(
+            listOf(
+                "http://host10.local",
+                "http://host9.local",
+                "http://host8.local",
+                "http://host7.local",
+                "http://host6.local",
+                "http://host5.local",
+                "http://host4.local",
+                "http://host3.local"
+            ),
+            store.loadBaseUrlHistory()
+        )
+    }
+
+    @Test
+    fun `legacy active base url appears as history when history key is absent`() {
+        val preferences = FakeSharedPreferences()
+        preferences.edit().putString("base_url", "http://legacy.local").apply()
+        val store = SharedPreferencesServiceConfigStore(preferences)
+
+        assertEquals(listOf("http://legacy.local"), store.loadBaseUrlHistory())
     }
 
     private class FakeSharedPreferences : SharedPreferences {

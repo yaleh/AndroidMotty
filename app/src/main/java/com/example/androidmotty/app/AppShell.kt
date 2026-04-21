@@ -78,17 +78,24 @@ import kotlinx.coroutines.launch
 object AppShell {
     fun startDestination(baseUrl: String?, debugLaunchRequest: DebugLaunchRequest = DebugLaunchRequest()): String {
         debugLaunchRequest.route?.let { return it }
-        return if (baseUrl.isNullOrBlank()) {
-            AppDestination.Config.route
-        } else {
-            AppDestination.Monitor.route
-        }
+        return AppDestination.Monitor.route
     }
 
     fun effectiveBaseUrl(
         persistedBaseUrl: String?,
         debugLaunchRequest: DebugLaunchRequest = DebugLaunchRequest()
-    ): String? = debugLaunchRequest.baseUrlOverride ?: persistedBaseUrl
+    ): String = debugLaunchRequest.baseUrlOverride
+        ?: persistedBaseUrl?.let(ServiceConfig::normalizeBaseUrl)
+        ?: ServiceConfig.DEFAULT_BASE_URL
+
+    fun effectiveBaseUrlSource(
+        persistedBaseUrl: String?,
+        debugLaunchRequest: DebugLaunchRequest = DebugLaunchRequest()
+    ): String {
+        if (debugLaunchRequest.baseUrlOverride != null) return "debug_override"
+        if (persistedBaseUrl?.let(ServiceConfig::normalizeBaseUrl) != null) return "persisted"
+        return "default"
+    }
 }
 
 @Composable
@@ -100,6 +107,7 @@ fun AppShell(
     val navBackStackEntry = navController.currentBackStackEntryAsState()
     val context = LocalContext.current
     val persistedBaseUrl = remember { mutableStateOf(serviceConfigStore.loadBaseUrl()) }
+    val endpointHistory = remember { mutableStateOf(serviceConfigStore.loadBaseUrlHistory()) }
     val currentBaseUrl = remember {
         mutableStateOf(
             AppShell.effectiveBaseUrl(
@@ -133,11 +141,10 @@ fun AppShell(
     }
     val runtimeState by runtime.stateFlow.collectAsState()
     val scope = rememberCoroutineScope()
-    val effectiveBaseUrlSource = if (debugLaunchRequest.baseUrlOverride != null) {
-        "debug_override"
-    } else {
-        "persisted"
-    }
+    val effectiveBaseUrlSource = AppShell.effectiveBaseUrlSource(
+        persistedBaseUrl = persistedBaseUrl.value,
+        debugLaunchRequest = debugLaunchRequest
+    )
 
     LaunchedEffect(
         debugLaunchRequest.route,
@@ -188,8 +195,10 @@ fun AppShell(
         composable(AppDestination.Config.route) {
             ServiceConfigRoute(
                 initialValue = currentBaseUrl.value.orEmpty(),
+                endpointHistory = endpointHistory.value,
                 onSave = { baseUrl ->
                     serviceConfigStore.saveBaseUrl(baseUrl)
+                    endpointHistory.value = serviceConfigStore.loadBaseUrlHistory()
                     persistedBaseUrl.value = baseUrl
                     currentBaseUrl.value = baseUrl
                     navController.navigate(AppDestination.Monitor.route) {
@@ -766,8 +775,9 @@ internal fun TaskPlaceholder(
 }
 
 @Composable
-private fun ServiceConfigRoute(
+internal fun ServiceConfigRoute(
     initialValue: String,
+    endpointHistory: List<String> = emptyList(),
     onSave: (String) -> Unit
 ) {
     val valueState = rememberSaveable { mutableStateOf(initialValue) }
@@ -790,16 +800,41 @@ private fun ServiceConfigRoute(
             OutlinedTextField(
                 value = valueState.value,
                 onValueChange = { valueState.value = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("service_endpoint_input"),
                 label = { Text("Base URL") },
                 supportingText = {
                     Text(normalized ?: "Enter a valid http(s) URL such as ${ServiceConfig.DEFAULT_BASE_URL}")
                 },
                 isError = normalized == null
             )
+            Text(
+                text = "Default fallback: ${ServiceConfig.DEFAULT_BASE_URL}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "Reachability depends on device networking or port forwarding.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (endpointHistory.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text = "Recent endpoints", style = MaterialTheme.typography.titleSmall)
+                    endpointHistory.forEach { endpoint ->
+                        TaskSecondaryButton(
+                            text = endpoint,
+                            modifier = Modifier.testTag("service_endpoint_history_item"),
+                            onClick = { valueState.value = endpoint }
+                        )
+                    }
+                }
+            }
             TaskPrimaryButton(
                 text = "Save and continue",
                 enabled = normalized != null,
+                modifier = Modifier.testTag("service_endpoint_save"),
                 onClick = { normalized?.let(onSave) }
             )
         }

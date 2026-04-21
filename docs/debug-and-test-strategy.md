@@ -134,12 +134,12 @@ This capability now exists in a narrow, repository-specific form.
 Supported entrypoints:
 
 1. debug extras on `MainActivity`
-2. debug deep link into `config`, `projects`, or `monitor`
+2. debug deep link into `config`, `monitor`, `tunnel`, or `flash`
 3. debug broadcast receiver for route launch and diagnostics
 
 Why this matters:
 
-- instrumentation no longer has to replay the full `Projects -> Open USB monitor` path just to reach the monitor route
+- instrumentation no longer has to replay manual route setup just to reach the desired task screen
 - host-driven scripts can express route intent directly
 - diagnostics can dump the last observed route/base-URL source/monitor state without screen scraping first
 
@@ -266,8 +266,8 @@ $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
 
 ```powershell
 & 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am start -W -n com.example.androidmotty/.MainActivity --es debug_route monitor
-& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am start -W -n com.example.androidmotty/.MainActivity --es debug_route projects --es debug_base_url http://transformer.jx.lrfz.com:8765
-& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am start -W -a android.intent.action.VIEW -d "androidmotty://debug/launch?route=projects"
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am start -W -n com.example.androidmotty/.MainActivity --es debug_route tunnel --es debug_base_url http://lab.local:8765
+& 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am start -W -a android.intent.action.VIEW -d "androidmotty://debug/launch?route=flash"
 & 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> shell am broadcast -a com.example.androidmotty.debug.DUMP_STATE -n com.example.androidmotty/.app.DebugCommandReceiver --es debug_route monitor
 & 'C:\Users\calvi\AppData\Local\Android\Sdk\platform-tools\adb.exe' -s <device> logcat -d -s AndroidMottyDebug
 ```

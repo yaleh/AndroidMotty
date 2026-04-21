@@ -6,8 +6,8 @@ import org.junit.Test
 
 class ServiceConfigTest {
     @Test
-    fun `default base url uses reachable lab ip`() {
-        assertEquals("http://192.168.3.246:8765", ServiceConfig.DEFAULT_BASE_URL)
+    fun `default base url uses localhost product default`() {
+        assertEquals("http://localhost", ServiceConfig.DEFAULT_BASE_URL)
     }
 
     @Test

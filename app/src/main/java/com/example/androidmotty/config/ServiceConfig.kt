@@ -3,7 +3,7 @@ package com.example.androidmotty.config
 import java.net.URI
 
 object ServiceConfig {
-    const val DEFAULT_BASE_URL = "http://192.168.3.246:8765"
+    const val DEFAULT_BASE_URL = "http://localhost"
 
     fun normalizeBaseUrl(rawValue: String): String? {
         val trimmed = rawValue.trim().trimEnd('/')
