@@ -54,6 +54,12 @@ import com.example.androidmotty.usb.UsbSerialDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+data class PackageDownloadUiState(
+    val isDownloading: Boolean = false,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
+)
+
 @Composable
 internal fun TunnelTaskPage(
     devices: List<UsbSerialDevice>,
@@ -206,9 +212,11 @@ internal fun FlashTaskPage(
     selectedProjectId: String?,
     flashProgress: FlashProgress?,
     errorMessage: String?,
+    packageDownloadState: PackageDownloadUiState = PackageDownloadUiState(),
     lockedMessage: String?,
     onRefresh: () -> Unit,
     onStartFlash: () -> Unit,
+    onDownloadPackage: () -> Unit = {},
     onCancelFlash: () -> Unit,
     onSelectProject: (ProjectSummary) -> Unit,
     owner: SessionOwner = SessionOwner.None,
@@ -239,7 +247,9 @@ internal fun FlashTaskPage(
         FlashProjectPanel(
             projectState = projectState,
             selectedProject = selectedProject,
+            packageDownloadState = packageDownloadState,
             onSelectProject = onSelectProject,
+            onDownloadPackage = onDownloadPackage,
             canCancel = canCancel,
             onCancelFlash = onCancelFlash,
             modifier = Modifier.testTag("flash_project_panel")
@@ -252,7 +262,9 @@ internal fun FlashTaskPage(
         if (showPrimaryAction) {
             TaskPrimaryButton(
                 text = "Start flash",
-                enabled = selectedDevice != null && selectedProject != null && owner != SessionOwner.Tunnel,
+                enabled = selectedDevice != null &&
+                    selectedProject?.isFlashReady == true &&
+                    owner != SessionOwner.Tunnel,
                 modifier = Modifier.testTag("flash_primary_action"),
                 onClick = onStartFlash
             )
@@ -488,7 +500,9 @@ private fun TunnelStatusPanel(
 private fun FlashProjectPanel(
     projectState: ProjectListUiState,
     selectedProject: ProjectSummary?,
+    packageDownloadState: PackageDownloadUiState,
     onSelectProject: (ProjectSummary) -> Unit,
+    onDownloadPackage: () -> Unit,
     canCancel: Boolean,
     onCancelFlash: () -> Unit,
     modifier: Modifier = Modifier
@@ -550,8 +564,21 @@ private fun FlashProjectPanel(
                 }
                 else -> {
                     Text(
-                        "READY TO FLASH",
-                        color = MaterialTheme.colorScheme.primary,
+                        if (selectedProject.isFlashReady) "FLASH READY" else "FLASH BLOCKED",
+                        color = if (selectedProject.isFlashReady) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp)
+                    )
+                    Text(
+                        if (selectedProject.packageInfo.available) "PACKAGE READY" else "PACKAGE UNAVAILABLE",
+                        color = if (selectedProject.packageInfo.available) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp)
                     )
                     Text(
@@ -559,6 +586,32 @@ private fun FlashProjectPanel(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    StatusLine(
+                        text = "Package: ${selectedProject.packageInfo.filename}",
+                    )
+                    if (selectedProject.packageInfo.reason.isNotBlank()) {
+                        StatusLine(text = selectedProject.packageInfo.reason)
+                    }
+                    TaskSecondaryButton(
+                        text = if (packageDownloadState.isDownloading) {
+                            "Downloading package..."
+                        } else {
+                            "Download package"
+                        },
+                        enabled = selectedProject.packageInfo.available && !packageDownloadState.isDownloading,
+                        modifier = Modifier.testTag("flash_download_package_action"),
+                        onClick = onDownloadPackage
+                    )
+                    packageDownloadState.statusMessage?.takeIf { it.isNotBlank() }?.let { message ->
+                        StatusLine(text = message)
+                    }
+                    packageDownloadState.errorMessage?.takeIf { it.isNotBlank() }?.let { message ->
+                        Text(
+                            text = message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         selectedProject.firmware.forEach { artifact ->

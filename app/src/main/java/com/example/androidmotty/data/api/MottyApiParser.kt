@@ -20,7 +20,16 @@ object MottyApiParser {
             chip = getString("chip"),
             erase = getString("erase"),
             baudRate = getInt("baud_rate"),
+            packageInfo = getJSONObject("package").toProjectPackageDto(),
             firmware = getJSONArray("firmware").toFirmwareDtos()
+        )
+    }
+
+    private fun JSONObject.toProjectPackageDto(): ProjectPackageDto {
+        return ProjectPackageDto(
+            available = getBoolean("available"),
+            filename = getString("filename"),
+            reason = getString("reason")
         )
     }
 
@@ -32,7 +41,7 @@ object MottyApiParser {
                     FirmwareDto(
                         name = item.getString("name"),
                         file = item.getString("file"),
-                        addr = item.getString("addr")
+                        addr = item.optString("addr").takeIf { !item.isNull("addr") }
                     )
                 )
             }

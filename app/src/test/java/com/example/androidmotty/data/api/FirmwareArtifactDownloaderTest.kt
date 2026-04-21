@@ -25,6 +25,11 @@ class FirmwareArtifactDownloaderTest {
             chip = "bl616",
             erase = "segment",
             baudRate = 2_000_000,
+            packageInfo = ProjectPackageDto(
+                available = true,
+                filename = "webesp-firmware.zip",
+                reason = ""
+            ),
             firmware = listOf(
                 FirmwareDto(name = "Boot2", file = "boot2.bin", addr = "0x000000"),
                 FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000")
@@ -51,6 +56,44 @@ class FirmwareArtifactDownloaderTest {
     }
 
     @Test
+    fun `download never uses project package endpoint for flash execution assets`() = runTest {
+        val fetcher = FakeBinaryAssetFetcher(
+            mapOf(
+                "http://192.168.3.246:8765/firmware/webesp/app.bin" to byteArrayOf(0x03, 0x04),
+                "http://192.168.3.246:8765/sdk/flash_para/bl616" to byteArrayOf(0x05, 0x06),
+                "http://192.168.3.246:8765/api/projects/webesp/package" to byteArrayOf(0x50, 0x4B)
+            )
+        )
+        val downloader = FirmwareArtifactDownloader(fetcher, InMemoryBinaryAssetCache())
+
+        downloader.download(
+            "http://192.168.3.246:8765",
+            ProjectDto(
+                id = "webesp",
+                name = "webesp",
+                chip = "bl616",
+                erase = "segment",
+                baudRate = 2_000_000,
+                packageInfo = ProjectPackageDto(
+                    available = true,
+                    filename = "webesp-firmware.zip",
+                    reason = ""
+                ),
+                firmware = listOf(FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000"))
+            )
+        )
+
+        assertTrue(fetcher.requests.none { it.endsWith("/api/projects/webesp/package") })
+        assertEquals(
+            listOf(
+                "http://192.168.3.246:8765/firmware/webesp/app.bin",
+                "http://192.168.3.246:8765/sdk/flash_para/bl616"
+            ),
+            fetcher.requests
+        )
+    }
+
+    @Test
     fun `download reuses cached assets before hitting network`() = runTest {
         val fetcher = FakeBinaryAssetFetcher(
             mapOf("http://192.168.3.246:8765/sdk/flash_para/bl616" to byteArrayOf(0x09))
@@ -68,6 +111,11 @@ class FirmwareArtifactDownloaderTest {
             chip = "bl616",
             erase = "segment",
             baudRate = 2_000_000,
+            packageInfo = ProjectPackageDto(
+                available = true,
+                filename = "webesp-firmware.zip",
+                reason = ""
+            ),
             firmware = listOf(
                 FirmwareDto(name = "Boot2", file = "boot2.bin", addr = "0x000000"),
                 FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000")
@@ -95,6 +143,11 @@ class FirmwareArtifactDownloaderTest {
             chip = "bl616",
             erase = "segment",
             baudRate = 2_000_000,
+            packageInfo = ProjectPackageDto(
+                available = true,
+                filename = "webesp-firmware.zip",
+                reason = ""
+            ),
             firmware = listOf(FirmwareDto(name = "Boot2", file = "boot2.bin", addr = "0x000000"))
         )
 

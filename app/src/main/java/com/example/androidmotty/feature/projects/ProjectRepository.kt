@@ -13,6 +13,12 @@ class ProjectRepository(
                 chip = dto.chip,
                 erase = dto.erase,
                 baudRate = dto.baudRate,
+                packageInfo = ProjectPackageSummary(
+                    available = dto.packageInfo.available,
+                    filename = dto.packageInfo.filename,
+                    reason = dto.packageInfo.reason
+                ),
+                isFlashReady = dto.chip != "unknown" && dto.firmware.isNotEmpty() && dto.firmware.all { it.addr != null },
                 firmware = dto.firmware.map { firmware ->
                     ProjectFirmwareSummary(
                         name = firmware.name,

@@ -36,6 +36,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.os.Environment
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -53,6 +55,10 @@ import com.example.androidmotty.data.api.FileBinaryAssetCache
 import com.example.androidmotty.data.api.FirmwareArtifactDownloader
 import com.example.androidmotty.data.api.OkHttpTunnelClient
 import com.example.androidmotty.data.api.HttpMottyApi
+import com.example.androidmotty.data.api.FileProjectPackageStore
+import com.example.androidmotty.data.api.HttpProjectPackageApi
+import com.example.androidmotty.data.api.ProjectPackageDownloader
+import com.example.androidmotty.data.api.ProjectPackageDownloadException
 import com.example.androidmotty.config.ServiceConfig
 import com.example.androidmotty.config.ServiceConfigStore
 import com.example.androidmotty.feature.monitor.MonitorPrimaryAction
@@ -60,6 +66,7 @@ import com.example.androidmotty.feature.monitor.UsbMonitorScreen
 import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
 import com.example.androidmotty.feature.projects.ProjectListPresenter
 import com.example.androidmotty.feature.projects.ProjectListUiState
+import com.example.androidmotty.feature.projects.ProjectPackageSummary
 import com.example.androidmotty.feature.projects.ProjectRepository
 import com.example.androidmotty.feature.projects.ProjectSummary
 import com.example.androidmotty.usb.Bl61xFlashProgrammer
@@ -127,6 +134,15 @@ fun AppShell(
             FirmwareArtifactDownloader(
                 fetcher = com.example.androidmotty.data.api.OkHttpBinaryAssetFetcher(httpClient),
                 cache = FileBinaryAssetCache(context.cacheDir.resolve("firmware-artifacts"))
+            )
+        )
+    }
+    val projectPackageDownloader = remember {
+        ProjectPackageDownloader(
+            api = HttpProjectPackageApi(httpClient),
+            store = FileProjectPackageStore(
+                context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.resolve("motty-packages")
+                    ?: context.filesDir.resolve("motty-packages")
             )
         )
     }
@@ -416,6 +432,9 @@ fun AppShell(
             val selectedFlashProject = flashProjectState.projects.firstOrNull {
                 it.id == selectedFlashProjectId.value
             }
+            var packageDownloadState by remember(currentBaseUrl.value, selectedFlashProjectId.value) {
+                mutableStateOf(PackageDownloadUiState())
+            }
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
                 sessionOwner = flashState.owner,
@@ -435,6 +454,7 @@ fun AppShell(
                         text = "Start flash",
                         enabled = selectedFlashDevice != null &&
                             selectedFlashProject != null &&
+                            selectedFlashProject.isFlashReady &&
                             flashState.owner != SessionOwner.Tunnel,
                         modifier = Modifier.testTag("flash_primary_action")
                     ) {
@@ -459,6 +479,7 @@ fun AppShell(
                     selectedProjectId = selectedFlashProjectId.value,
                     flashProgress = flashState.flashProgress,
                     errorMessage = flashState.errorMessage,
+                    packageDownloadState = packageDownloadState,
                     lockedMessage = taskNavigationLockedMessageForRoute(
                         currentRoute = AppDestination.Flash.route,
                         sessionOwner = flashState.owner
@@ -473,6 +494,33 @@ fun AppShell(
                         }
                     },
                     onStartFlash = {},
+                    onDownloadPackage = {
+                        if (debugLaunchRequest.flashReviewState != ScreenReviewState.Prototype) {
+                            val project = selectedFlashProject
+                            if (project != null) {
+                                scope.launch {
+                                    packageDownloadState = PackageDownloadUiState(isDownloading = true)
+                                    packageDownloadState = runCatching {
+                                        val downloaded = projectPackageDownloader.download(
+                                            baseUrl = currentBaseUrl.value.orEmpty(),
+                                            project = project
+                                        )
+                                        PackageDownloadUiState(
+                                            statusMessage = "Saved to ${downloaded.file.parentFile?.name}/${downloaded.filename}"
+                                        )
+                                    }.getOrElse { error ->
+                                        val message = when (error) {
+                                            is ProjectPackageDownloadException.Unavailable -> {
+                                                project.packageInfo.reason.ifBlank { error.message ?: "Package unavailable" }
+                                            }
+                                            else -> error.message ?: "Package download failed"
+                                        }
+                                        PackageDownloadUiState(errorMessage = message)
+                                    }
+                                }
+                            }
+                        }
+                    },
                     onCancelFlash = if (debugLaunchRequest.flashReviewState == ScreenReviewState.Prototype) {
                         {}
                     } else {
@@ -665,6 +713,12 @@ private fun prototypeFlashProjectState(): ProjectListUiState {
                 chip = "bl616",
                 erase = "chip erase",
                 baudRate = 115_200,
+                packageInfo = ProjectPackageSummary(
+                    available = true,
+                    filename = "demo-board-firmware.zip",
+                    reason = ""
+                ),
+                isFlashReady = true,
                 firmware = listOf(
                     ProjectFirmwareSummary(
                         name = "firmware_image.bin",

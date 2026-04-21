@@ -17,6 +17,12 @@ class ProjectListPresenterTest {
                             chip = "bl616",
                             erase = "segment",
                             baudRate = 2_000_000,
+                            packageInfo = ProjectPackageSummary(
+                                available = true,
+                                filename = "webesp-firmware.zip",
+                                reason = ""
+                            ),
+                            isFlashReady = true,
                             firmware = listOf(
                                 ProjectFirmwareSummary(
                                     name = "Application",
@@ -43,6 +49,12 @@ class ProjectListPresenterTest {
                         chip = "bl616",
                         erase = "segment",
                         baudRate = 2_000_000,
+                        packageInfo = ProjectPackageSummary(
+                            available = true,
+                            filename = "webesp-firmware.zip",
+                            reason = ""
+                        ),
+                        isFlashReady = true,
                         firmware = listOf(
                             ProjectFirmwareSummary(
                                 name = "Application",

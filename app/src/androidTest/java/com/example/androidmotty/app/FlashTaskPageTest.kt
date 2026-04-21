@@ -2,13 +2,17 @@ package com.example.androidmotty.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.example.androidmotty.ui.theme.AndroidMottyTheme
-import com.example.androidmotty.feature.projects.ProjectListUiState
 import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
+import com.example.androidmotty.feature.projects.ProjectListUiState
+import com.example.androidmotty.feature.projects.ProjectPackageSummary
 import com.example.androidmotty.feature.projects.ProjectSummary
 import com.example.androidmotty.usb.FlashProgress
 import com.example.androidmotty.usb.MonitorConnectionState
@@ -45,6 +49,12 @@ class FlashTaskPageTest {
                                 chip = "bl616",
                                 erase = "chip erase",
                                 baudRate = 2_000_000,
+                                packageInfo = ProjectPackageSummary(
+                                    available = true,
+                                    filename = "webesp-firmware.zip",
+                                    reason = ""
+                                ),
+                                isFlashReady = true,
                                 firmware = listOf(
                                     ProjectFirmwareSummary(
                                         name = "firmware_image.bin",
@@ -69,9 +79,11 @@ class FlashTaskPageTest {
                     selectedProjectId = "webesp",
                     flashProgress = FlashProgress(phase = "write", percent = 62, detail = "0x2300"),
                     errorMessage = null,
+                    packageDownloadState = PackageDownloadUiState(statusMessage = "Saved to Downloads/webesp-firmware.zip"),
                     lockedMessage = null,
                     onRefresh = {},
                     onStartFlash = {},
+                    onDownloadPackage = {},
                     onCancelFlash = {},
                     onSelectProject = {},
                     owner = SessionOwner.Flash,
@@ -86,7 +98,11 @@ class FlashTaskPageTest {
         composeRule.onNodeWithTag("flash_primary_action").assertIsDisplayed()
         composeRule.onNodeWithText("PERMISSION GRANTED").assertIsDisplayed()
         composeRule.onNodeWithText("bl616-main_v1.2").assertIsDisplayed()
-        composeRule.onNodeWithText("READY TO FLASH").assertIsDisplayed()
+        composeRule.onNodeWithText("FLASH READY").assertIsDisplayed()
+        composeRule.onNodeWithText("PACKAGE READY").assertIsDisplayed()
+        composeRule.onNodeWithText("webesp-firmware.zip").assertIsDisplayed()
+        composeRule.onNodeWithText("Download package").assertIsDisplayed()
+        composeRule.onNodeWithText("Saved to Downloads/webesp-firmware.zip").assertIsDisplayed()
         composeRule.onNodeWithText("firmware_image.bin").assertIsDisplayed()
         composeRule.onNodeWithText("checksum.sha256").assertIsDisplayed()
         composeRule.onNodeWithText("application_config.json").assertIsDisplayed()
@@ -102,4 +118,170 @@ class FlashTaskPageTest {
                 .fetchSemanticsNodes().isEmpty()
         )
     }
+
+    @Test
+    fun flashPageShowsUnavailablePackageAndFlashBlockedStateForFallbackProject() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                FlashTaskPage(
+                    devices = listOf(
+                        UsbSerialDevice(
+                            deviceId = "usb0",
+                            displayName = "USB Serial",
+                            vendorId = 0x1234,
+                            productId = 0x5678,
+                            hasPermission = true
+                        )
+                    ),
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(
+                            ProjectSummary(
+                                id = "fallback-demo",
+                                name = "fallback-demo",
+                                chip = "unknown",
+                                erase = "segment",
+                                baudRate = 2_000_000,
+                                packageInfo = ProjectPackageSummary(
+                                    available = false,
+                                    filename = "fallback-demo-firmware.zip",
+                                    reason = "firmware.json missing"
+                                ),
+                                isFlashReady = false,
+                                firmware = listOf(
+                                    ProjectFirmwareSummary(
+                                        name = "fallback.bin",
+                                        file = "fallback.bin",
+                                        addr = null
+                                    )
+                                ),
+                                firmwareCount = 1
+                            )
+                        )
+                    ),
+                    selectedProjectId = "fallback-demo",
+                    flashProgress = null,
+                    errorMessage = null,
+                    packageDownloadState = PackageDownloadUiState(),
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onStartFlash = {},
+                    onDownloadPackage = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("FLASH BLOCKED").assertIsDisplayed()
+        composeRule.onNodeWithText("PACKAGE UNAVAILABLE").assertIsDisplayed()
+        composeRule.onNodeWithText("firmware.json missing").assertIsDisplayed()
+        composeRule.onNodeWithText("Download package").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("flash_primary_action").assertIsNotEnabled()
+    }
+
+    @Test
+    fun flashPageInvokesPackageDownloadActionOnlyForAvailablePackage() {
+        var downloads = 0
+
+        composeRule.setContent {
+            AndroidMottyTheme {
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = null,
+                    errorMessage = null,
+                    packageDownloadState = PackageDownloadUiState(),
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onStartFlash = {},
+                    onDownloadPackage = { downloads += 1 },
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("flash_download_package_action").assertIsEnabled().performClick()
+
+        composeRule.runOnIdle {
+            assertTrue(downloads == 1)
+        }
+    }
+
+    @Test
+    fun flashPageShowsPackageDownloadProgressAndFailureSeparateFromFlashProgress() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = null,
+                    errorMessage = null,
+                    packageDownloadState = PackageDownloadUiState(
+                        isDownloading = true,
+                        errorMessage = "Project package request failed: 404"
+                    ),
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onStartFlash = {},
+                    onDownloadPackage = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Downloading package...").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithText("Project package request failed: 404").assertIsDisplayed()
+        composeRule.onNodeWithText("waiting").assertIsDisplayed()
+    }
+}
+
+private fun testDevice(): UsbSerialDevice {
+    return UsbSerialDevice(
+        deviceId = "usb0",
+        displayName = "USB Serial",
+        vendorId = 0x1234,
+        productId = 0x5678,
+        hasPermission = true
+    )
+}
+
+private fun testProject(): ProjectSummary {
+    return ProjectSummary(
+        id = "webesp",
+        name = "webesp",
+        chip = "bl616",
+        erase = "segment",
+        baudRate = 2_000_000,
+        packageInfo = ProjectPackageSummary(
+            available = true,
+            filename = "webesp-firmware.zip",
+            reason = ""
+        ),
+        isFlashReady = true,
+        firmware = listOf(
+            ProjectFirmwareSummary(
+                name = "Application",
+                file = "webesp_bl616.bin",
+                addr = "0x010000"
+            )
+        ),
+        firmwareCount = 1
+    )
 }

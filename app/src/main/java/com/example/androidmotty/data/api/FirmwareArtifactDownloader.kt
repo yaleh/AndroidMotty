@@ -42,9 +42,12 @@ class FirmwareArtifactDownloader(
             val bytes = cache.read(key) ?: fetcher.fetch("$normalizedBaseUrl/$key").also {
                 cache.write(key, it)
             }
+            val addr = requireNotNull(firmware.addr) {
+                "Firmware address missing for ${project.id}/${firmware.file}"
+            }
             FirmwareSegmentAsset(
                 name = firmware.name,
-                addr = firmware.addr.removePrefix("0x").toInt(radix = 16),
+                addr = addr.removePrefix("0x").toInt(radix = 16),
                 bytes = bytes
             )
         }
@@ -73,6 +76,11 @@ class CachedFirmwareArtifactSource(
             chip = project.chip,
             erase = project.erase,
             baudRate = project.baudRate,
+            packageInfo = ProjectPackageDto(
+                available = project.packageInfo.available,
+                filename = project.packageInfo.filename,
+                reason = project.packageInfo.reason
+            ),
             firmware = project.firmware.map { firmware ->
                 FirmwareDto(
                     name = firmware.name,

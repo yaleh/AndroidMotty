@@ -6,6 +6,7 @@ import com.example.androidmotty.data.api.TunnelClient
 import com.example.androidmotty.data.api.TunnelConnection
 import com.example.androidmotty.data.api.TunnelEvent
 import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
+import com.example.androidmotty.feature.projects.ProjectPackageSummary
 import com.example.androidmotty.feature.projects.ProjectSummary
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -521,6 +522,12 @@ private fun demoProject(): ProjectSummary {
         chip = "bl616",
         erase = "segment",
         baudRate = 2_000_000,
+        packageInfo = ProjectPackageSummary(
+            available = true,
+            filename = "webesp-firmware.zip",
+            reason = ""
+        ),
+        isFlashReady = true,
         firmware = listOf(
             ProjectFirmwareSummary(
                 name = "Application",
