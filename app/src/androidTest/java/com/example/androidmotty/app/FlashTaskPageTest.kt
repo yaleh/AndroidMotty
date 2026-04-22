@@ -40,6 +40,7 @@ class FlashTaskPageTest {
                             hasPermission = true
                         )
                     ),
+                    endpointLabel = "https://api.motty.local:8443",
                     projectState = ProjectListUiState(
                         isLoading = false,
                         projects = listOf(
@@ -93,10 +94,12 @@ class FlashTaskPageTest {
         }
 
         composeRule.onNodeWithTag("flash_device_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("flash_endpoint_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("flash_project_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("flash_progress_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("flash_primary_action").assertIsDisplayed()
         composeRule.onNodeWithText("PERMISSION GRANTED").assertIsDisplayed()
+        composeRule.onNodeWithText("https://api.motty.local:8443").assertIsDisplayed()
         composeRule.onNodeWithText("bl616-main_v1.2").assertIsDisplayed()
         composeRule.onNodeWithText("FLASH READY").assertIsDisplayed()
         composeRule.onNodeWithText("PACKAGE READY").assertIsDisplayed()
@@ -133,6 +136,7 @@ class FlashTaskPageTest {
                             hasPermission = true
                         )
                     ),
+                    endpointLabel = "https://api.motty.local:8443",
                     projectState = ProjectListUiState(
                         isLoading = false,
                         projects = listOf(
@@ -190,6 +194,7 @@ class FlashTaskPageTest {
             AndroidMottyTheme {
                 FlashTaskPage(
                     devices = listOf(testDevice()),
+                    endpointLabel = "https://api.motty.local:8443",
                     projectState = ProjectListUiState(
                         isLoading = false,
                         projects = listOf(testProject())
@@ -223,6 +228,7 @@ class FlashTaskPageTest {
             AndroidMottyTheme {
                 FlashTaskPage(
                     devices = listOf(testDevice()),
+                    endpointLabel = "https://api.motty.local:8443",
                     projectState = ProjectListUiState(
                         isLoading = false,
                         projects = listOf(testProject())
@@ -250,6 +256,45 @@ class FlashTaskPageTest {
         composeRule.onNodeWithText("Project package request failed: 404").assertIsDisplayed()
         composeRule.onNodeWithText("waiting").assertIsDisplayed()
     }
+
+    @Test
+    fun flashPageLetsUserReopenProjectSelectorAfterSelection() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "https://api.motty.local:8443",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(
+                            testProject(),
+                            testProject(
+                                id = "demo",
+                                name = "demo-board",
+                                filename = "demo-board-firmware.zip"
+                            )
+                        )
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = null,
+                    errorMessage = null,
+                    packageDownloadState = PackageDownloadUiState(),
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onStartFlash = {},
+                    onDownloadPackage = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("flash_project_selector_field").performClick()
+        composeRule.onNodeWithText("demo-board").assertIsDisplayed()
+        composeRule.onNodeWithText("Select project").assertIsDisplayed()
+    }
 }
 
 private fun testDevice(): UsbSerialDevice {
@@ -262,16 +307,20 @@ private fun testDevice(): UsbSerialDevice {
     )
 }
 
-private fun testProject(): ProjectSummary {
+private fun testProject(
+    id: String = "webesp",
+    name: String = "webesp",
+    filename: String = "webesp-firmware.zip"
+): ProjectSummary {
     return ProjectSummary(
-        id = "webesp",
-        name = "webesp",
+        id = id,
+        name = name,
         chip = "bl616",
         erase = "segment",
         baudRate = 2_000_000,
         packageInfo = ProjectPackageSummary(
             available = true,
-            filename = "webesp-firmware.zip",
+            filename = filename,
             reason = ""
         ),
         isFlashReady = true,

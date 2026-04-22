@@ -65,6 +65,7 @@ class TaskPageStateIsolationTest {
                 } else {
                     FlashTaskPage(
                         devices = devices,
+                        endpointLabel = "https://api.motty.local:8443",
                         projectState = ProjectListUiState(isLoading = false),
                         selectedProjectId = null,
                         flashProgress = null,

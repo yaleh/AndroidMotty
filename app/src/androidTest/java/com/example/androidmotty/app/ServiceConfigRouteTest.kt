@@ -1,22 +1,23 @@
 package com.example.androidmotty.app
 
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import com.example.androidmotty.usb.SessionOwner
 import com.example.androidmotty.ui.theme.AndroidMottyTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 class ServiceConfigRouteTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createComposeRule()
 
     @Test
     fun serviceConfigRouteShowsDefaultHintAndRecentEndpoints() {
@@ -79,5 +80,56 @@ class ServiceConfigRouteTest {
         composeRule.onNodeWithText("http://lab.local").performClick()
         composeRule.onNodeWithTag("service_endpoint_input")
             .assertTextContains("http://lab.local")
+    }
+
+    @Test
+    fun settingsRouteCanLiveInsideSharedTaskScaffold() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                TaskDestinationScaffold(
+                    currentRoute = AppDestination.Config.route,
+                    sessionOwner = SessionOwner.None,
+                    baseUrl = "http://localhost",
+                    onOpenSettings = {},
+                    onNavigate = {}
+                ) {
+                    ServiceConfigRoute(
+                        initialValue = "http://localhost",
+                        endpointHistory = listOf("http://lab.local"),
+                        onSave = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("SETTINGS").assertIsDisplayed()
+        composeRule.onNodeWithText("Service endpoint").assertIsDisplayed()
+        composeRule.onNodeWithTag("service_config_route").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsRouteReservesSpaceAboveTopEdge() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                TaskDestinationScaffold(
+                    currentRoute = AppDestination.Config.route,
+                    sessionOwner = SessionOwner.None,
+                    baseUrl = "http://localhost",
+                    onOpenSettings = {},
+                    onNavigate = {}
+                ) {
+                    ServiceConfigRoute(
+                        initialValue = "http://localhost",
+                        endpointHistory = emptyList(),
+                        onSave = {}
+                    )
+                }
+            }
+        }
+
+        val top = composeRule.onNodeWithTag("service_config_route")
+            .fetchSemanticsNode().boundsInRoot.top
+
+        assertTrue("Expected settings content to start below root top edge, but was $top", top > 0f)
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
@@ -100,6 +101,9 @@ fun UsbMonitorScreen(
                 runtime.sendMonitorInput(text)
             }
         },
+        onClearMonitorHistory = {
+            runtime.clearMonitorHistory()
+        },
         onSetMonitorLineEnding = { lineEnding ->
             runtime.setMonitorLineEnding(lineEnding)
         },
@@ -118,6 +122,7 @@ fun UsbMonitorScreen(
     onConnect: (UsbSerialDevice) -> Unit,
     onDisconnect: () -> Unit,
     onSendMonitorInput: (String) -> Unit,
+    onClearMonitorHistory: () -> Unit,
     onSetMonitorLineEnding: (MonitorLineEnding) -> Unit,
     selectedDeviceIdOverride: String? = null,
     onSelectedDeviceIdChange: ((String) -> Unit)? = null,
@@ -155,6 +160,10 @@ fun UsbMonitorScreen(
             onDraftChange = { monitorInputDraft = it },
             onSend = {
                 onSendMonitorInput(monitorInputDraft.text)
+                monitorInputDraft = TextFieldValue("")
+            },
+            onClearHistory = {
+                onClearMonitorHistory()
                 monitorInputDraft = TextFieldValue("")
             },
             onSetLineEnding = onSetMonitorLineEnding
@@ -348,8 +357,10 @@ private fun MonitorConsolePanel(
     draft: TextFieldValue,
     onDraftChange: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
+    onClearHistory: () -> Unit,
     onSetLineEnding: (MonitorLineEnding) -> Unit
 ) {
+    val canClearHistory = state.logs.isNotEmpty() || !state.lastMonitorSendError.isNullOrBlank()
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -358,6 +369,27 @@ private fun MonitorConsolePanel(
         color = MaterialTheme.colorScheme.surface
     ) {
         Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                OutlinedButton(
+                    onClick = onClearHistory,
+                    enabled = canClearHistory,
+                    modifier = Modifier.testTag("monitor_clear_history_action"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteSweep,
+                        contentDescription = "Clear monitor history",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Clear")
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

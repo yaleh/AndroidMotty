@@ -180,8 +180,8 @@ Remaining differences after this follow-up:
 Artifacts reviewed in this follow-up:
 
 - `.codex-artifacts/prototype-monitor-current.png`
-- `.codex-artifacts/preview-monitor-stage2.png`
-- `.codex-artifacts/emulator-monitor-stage2.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-monitor-stage2.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/emulator-monitor-stage2.png`
 
 Browser verification:
 
@@ -233,10 +233,10 @@ Plan:
 Artifacts reviewed in this phase:
 
 - `.codex-artifacts/prototype-monitor-current.png`
-- `.codex-artifacts/preview-monitor-runtime-phase1.png`
-- `.codex-artifacts/preview-monitor-prototype-phase1.png`
-- `.codex-artifacts/emulator-monitor-runtime-phase1.png`
-- `.codex-artifacts/emulator-monitor-prototype-phase1.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-monitor-runtime-phase1.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-monitor-prototype-phase1.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/emulator-monitor-runtime-phase1.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/emulator-monitor-prototype-phase1.png`
 
 Browser verification:
 
@@ -284,10 +284,10 @@ Plan:
 Artifacts reviewed in this phase:
 
 - `.codex-artifacts/prototype-monitor-current.png`
-- `.codex-artifacts/preview-monitor-runtime-phase2.png`
-- `.codex-artifacts/preview-monitor-prototype-phase2.png`
-- `.codex-artifacts/emulator-monitor-runtime-phase2.png`
-- `.codex-artifacts/emulator-monitor-prototype-phase2.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-monitor-runtime-phase2.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-monitor-prototype-phase2.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/emulator-monitor-runtime-phase2.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/emulator-monitor-prototype-phase2.png`
 
 Browser verification:
 
@@ -332,10 +332,10 @@ Plan:
 Artifacts reviewed in this phase:
 
 - `.codex-artifacts/prototype-monitor-current.png`
-- `.codex-artifacts/preview-monitor-runtime-phase3.png`
-- `.codex-artifacts/preview-monitor-prototype-phase3.png`
-- `.codex-artifacts/emulator-monitor-runtime-phase3.png`
-- `.codex-artifacts/emulator-monitor-prototype-phase3.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-monitor-runtime-phase3.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-monitor-prototype-phase3.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/emulator-monitor-runtime-phase3.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/emulator-monitor-prototype-phase3.png`
 
 Browser verification:
 
@@ -384,10 +384,10 @@ Plan:
 Artifacts reviewed in this phase:
 
 - `.codex-artifacts/prototype-monitor-current.png`
-- `.codex-artifacts/preview-monitor-runtime-current.png`
-- `.codex-artifacts/preview-monitor-prototype-current.png`
-- `.codex-artifacts/emulator-monitor-runtime-current.png`
-- `.codex-artifacts/emulator-monitor-prototype-current.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-monitor-runtime-current.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-monitor-prototype-current.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/emulator-monitor-runtime-current.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/emulator-monitor-prototype-current.png`
 
 Browser verification:
 
@@ -451,10 +451,10 @@ Artifacts reviewed in this iteration:
 
 - `mobile-home.png`
 - `mobile-flash.png`
-- `.codex-artifacts/preview-tunnel-prototype-current.png`
-- `.codex-artifacts/preview-flash-prototype-current.png`
-- `.codex-artifacts/android-tunnel-prototype-current.png`
-- `.codex-artifacts/android-flash-prototype-current.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-tunnel-prototype-current.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/preview-flash-prototype-current.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/android-tunnel-prototype-current.png`
+- `.codex-artifacts/archive/2026-04-22-plan-010/android-flash-prototype-current.png`
 
 Runtime and review-state setup:
 

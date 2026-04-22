@@ -11,8 +11,8 @@ The repository already has a broader mobile-alignment proposal in [proposal-mobi
 However, the latest real visual comparison between:
 
 - [prototype-monitor-current.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/prototype-monitor-current.png)
-- [preview-monitor-stage2.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/preview-monitor-stage2.png)
-- [emulator-monitor-stage2.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/emulator-monitor-stage2.png)
+- [preview-monitor-stage2.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/preview-monitor-stage2.png)
+- [emulator-monitor-stage2.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/emulator-monitor-stage2.png)
 
 shows that `monitor` still fails a strict prototype-fidelity review in several visible areas:
 

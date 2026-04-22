@@ -53,6 +53,7 @@
           </div>
         </section>
         <section class="card task-card monitor-terminal">
+          ${state.clearActionLabel ? `<div class="monitor-status-row"><button class="terminal-chip">${state.clearActionLabel}</button></div>` : ""}
           <div class="body-list monitor-console">${state.contentBody.map((line) => `<p>${line}</p>`).join("")}</div>
           <div class="monitor-footer">
             <span class="prompt">&gt;</span>
@@ -61,9 +62,9 @@
             <button class="terminal-action" aria-label="Send command">${monitorGlyph("send")}</button>
           </div>
         </section>
-        <button class="primary-action">${state.primaryAction.toUpperCase()}</button>
+        ${state.hidePrimaryAction ? "" : `<button class="primary-action">${state.primaryAction.toUpperCase()}</button>`}
         <nav class="bottom-nav">
-          ${navItems.map((item) => `<a class="nav-item ${item === screen ? "nav-item-active" : ""}" href="?screen=${item}">${navIcon(item)}<span>${item.toUpperCase()}</span></a>`).join("")}
+          ${navItems.map((item) => `<a class="nav-item ${item === screen ? "nav-item-active" : ""}" href="?screen=${item}${screen === item && params.get("state") ? `&state=${params.get("state")}` : ""}">${navIcon(item)}<span>${item.toUpperCase()}</span></a>`).join("")}
         </nav>
       </main>
     `;
@@ -76,6 +77,7 @@
         <p class="card-subtitle">${state.subtitle}</p>
         <div class="chip-row">${state.summary.map((item, index) => `<span class="chip ${index === 0 ? "chip-primary" : ""}">${item}</span>`).join("")}</div>
       </section>
+      ${state.endpointLabel ? `<section class="card task-card"><p class="card-title">Service endpoint</p><div class="body-list"><p>${state.endpointLabel}</p></div></section>` : ""}
       <section class="card task-card">
         <p class="card-title">${state.contentTitle}</p>
         <div class="body-list">${state.contentBody.map((line) => `<p>${line}</p>`).join("")}</div>

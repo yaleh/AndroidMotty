@@ -18,8 +18,8 @@ Recent visual comparison used these artifacts:
 
 - [mobile-home.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/mobile-home.png) as the current Tunnel prototype reference
 - [mobile-flash.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/mobile-flash.png) as the current Flash prototype reference
-- [emulator-tunnel-latest.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/emulator-tunnel-latest.png) as the current Android Tunnel evidence
-- [emulator-flash-latest.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/emulator-flash-latest.png) as the current Android Flash evidence
+- [emulator-tunnel-latest.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/emulator-tunnel-latest.png) as the archived Android Tunnel evidence that motivated this proposal
+- [emulator-flash-latest.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/emulator-flash-latest.png) as the archived Android Flash evidence that motivated this proposal
 - [task-oriented-ui-prototype-tunnel.md](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-tunnel.md) and [task-oriented-ui-prototype-flash.md](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/docs/proposals/task-oriented-ui-prototype-flash.md) as the ASCII information-architecture references
 
 The current implementation lives primarily in:

@@ -6,7 +6,8 @@ import com.example.androidmotty.config.ServiceConfig
 
 enum class MonitorReviewState {
     Runtime,
-    Prototype
+    Prototype,
+    Evidence
 }
 
 enum class ScreenReviewState {
@@ -23,6 +24,7 @@ data class DebugLaunchRequest(
 ) {
     val isReviewStateRequest: Boolean
         get() = monitorReviewState == MonitorReviewState.Prototype ||
+            monitorReviewState == MonitorReviewState.Evidence ||
             tunnelReviewState == ScreenReviewState.Prototype ||
             flashReviewState == ScreenReviewState.Prototype
 
@@ -77,6 +79,7 @@ data class DebugLaunchRequest(
             val monitorReviewState = if (route == AppDestination.Monitor.route) {
                 when (rawMonitorReviewState?.lowercase()) {
                     "prototype" -> MonitorReviewState.Prototype
+                    "evidence" -> MonitorReviewState.Evidence
                     "runtime", null, "" -> MonitorReviewState.Runtime
                     else -> MonitorReviewState.Runtime
                 }

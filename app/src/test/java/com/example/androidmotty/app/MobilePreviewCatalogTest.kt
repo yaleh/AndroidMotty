@@ -30,10 +30,15 @@ class MobilePreviewCatalogTest {
         val flashStates = catalog.getJSONObject("flash").getJSONObject("states")
         assertTrue(monitorStates.has("runtime"))
         assertTrue(monitorStates.has("prototype"))
+        assertTrue(monitorStates.has("evidence"))
         assertTrue(tunnelStates.has("runtime"))
         assertTrue(tunnelStates.has("prototype"))
         assertTrue(flashStates.has("runtime"))
         assertTrue(flashStates.has("prototype"))
+        assertTrue(tunnelStates.getJSONObject("runtime").has("endpointLabel"))
+        assertTrue(tunnelStates.getJSONObject("prototype").has("endpointLabel"))
+        assertTrue(flashStates.getJSONObject("runtime").has("endpointLabel"))
+        assertTrue(flashStates.getJSONObject("prototype").has("endpointLabel"))
     }
 
     private fun locatePreviewHtml(): File {

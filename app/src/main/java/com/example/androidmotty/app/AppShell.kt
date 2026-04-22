@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -209,25 +212,43 @@ fun AppShell(
         startDestination = AppShell.startDestination(currentBaseUrl.value, debugLaunchRequest)
     ) {
         composable(AppDestination.Config.route) {
-            ServiceConfigRoute(
-                initialValue = currentBaseUrl.value.orEmpty(),
-                endpointHistory = endpointHistory.value,
-                onSave = { baseUrl ->
-                    serviceConfigStore.saveBaseUrl(baseUrl)
-                    endpointHistory.value = serviceConfigStore.loadBaseUrlHistory()
-                    persistedBaseUrl.value = baseUrl
-                    currentBaseUrl.value = baseUrl
-                    navController.navigate(AppDestination.Monitor.route) {
-                        popUpTo(AppDestination.Config.route) { inclusive = true }
+            TaskDestinationScaffold(
+                currentRoute = navBackStackEntry.value?.destination?.route,
+                sessionOwner = runtimeState.owner,
+                baseUrl = currentBaseUrl.value,
+                onOpenSettings = {
+                    navController.navigate(AppDestination.Config.route) {
+                        launchSingleTop = true
+                    }
+                },
+                onNavigate = { route ->
+                    navController.navigate(route) {
+                        launchSingleTop = true
                     }
                 }
-            )
+            ) {
+                ServiceConfigRoute(
+                    initialValue = currentBaseUrl.value.orEmpty(),
+                    endpointHistory = endpointHistory.value,
+                    onSave = { baseUrl ->
+                        serviceConfigStore.saveBaseUrl(baseUrl)
+                        endpointHistory.value = serviceConfigStore.loadBaseUrlHistory()
+                        persistedBaseUrl.value = baseUrl
+                        currentBaseUrl.value = baseUrl
+                        navController.navigate(AppDestination.Monitor.route) {
+                            popUpTo(AppDestination.Config.route) { inclusive = true }
+                        }
+                    }
+                )
+            }
         }
         composable(AppDestination.Monitor.route) {
-            val monitorState = if (debugLaunchRequest.monitorReviewState == MonitorReviewState.Prototype) {
-                prototypeMonitorReviewState()
-            } else {
-                runtimeState
+            val isMonitorReviewState = debugLaunchRequest.monitorReviewState != null &&
+                debugLaunchRequest.monitorReviewState != MonitorReviewState.Runtime
+            val monitorState = when (debugLaunchRequest.monitorReviewState) {
+                MonitorReviewState.Prototype -> prototypeMonitorReviewState()
+                MonitorReviewState.Evidence -> evidenceMonitorReviewState()
+                else -> runtimeState
             }
             val selectedMonitorDeviceId = remember(monitorState.availableDevices) {
                 mutableStateOf(monitorState.availableDevices.firstOrNull()?.deviceId)
@@ -254,26 +275,30 @@ fun AppShell(
                         launchSingleTop = true
                     }
                 },
-                bottomAction = {
-                    MonitorPrimaryAction(
-                        canDisconnect = canDisconnectMonitor,
-                        selectedDevice = selectedMonitorDevice,
-                        onConnect = { device ->
-                            if (debugLaunchRequest.monitorReviewState != MonitorReviewState.Prototype) {
-                                scope.launch {
-                                    runtime.connectMonitor(device, baudRate = 2_000_000)
+                bottomAction = if (debugLaunchRequest.monitorReviewState == MonitorReviewState.Evidence) {
+                    null
+                } else {
+                    {
+                        MonitorPrimaryAction(
+                            canDisconnect = canDisconnectMonitor,
+                            selectedDevice = selectedMonitorDevice,
+                            onConnect = { device ->
+                                if (!isMonitorReviewState) {
+                                    scope.launch {
+                                        runtime.connectMonitor(device, baudRate = 2_000_000)
+                                    }
+                                }
+                            },
+                            onDisconnect = {
+                                if (!isMonitorReviewState) {
+                                    runtime.disconnect()
                                 }
                             }
-                        },
-                        onDisconnect = {
-                            if (debugLaunchRequest.monitorReviewState != MonitorReviewState.Prototype) {
-                                runtime.disconnect()
-                            }
-                        }
-                    )
+                        )
+                    }
                 }
             ) {
-                if (debugLaunchRequest.monitorReviewState == MonitorReviewState.Prototype) {
+                if (isMonitorReviewState) {
                     UsbMonitorScreen(
                         state = monitorState,
                         onBack = {},
@@ -281,6 +306,7 @@ fun AppShell(
                         onConnect = { _ -> },
                         onDisconnect = {},
                         onSendMonitorInput = {},
+                        onClearMonitorHistory = {},
                         onSetMonitorLineEnding = { _ -> },
                         selectedDeviceIdOverride = selectedMonitorDeviceId.value,
                         onSelectedDeviceIdChange = { selectedMonitorDeviceId.value = it },
@@ -475,6 +501,7 @@ fun AppShell(
             ) {
                 FlashTaskPage(
                     devices = flashState.availableDevices,
+                    endpointLabel = currentBaseUrl.value.orEmpty(),
                     projectState = flashProjectState,
                     selectedProjectId = selectedFlashProjectId.value,
                     flashProgress = flashState.flashProgress,
@@ -550,7 +577,7 @@ internal fun TaskDestinationScaffold(
     content: @Composable () -> Unit
 ) {
     Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
         bottomBar = {
             Column(
                 modifier = Modifier
@@ -655,6 +682,29 @@ private fun prototypeMonitorReviewState(): MonitorSessionState {
         ),
         monitorLineEnding = MonitorLineEnding.CRLF,
         canSendMonitorInput = false
+    )
+}
+
+private fun evidenceMonitorReviewState(): MonitorSessionState {
+    return MonitorSessionState(
+        availableDevices = listOf(
+            UsbSerialDevice(
+                deviceId = "evidence-usb",
+                displayName = "bl616",
+                vendorId = 0x1A86,
+                productId = 0x7523,
+                hasPermission = true
+            )
+        ),
+        connectionState = MonitorConnectionState.Monitoring,
+        owner = SessionOwner.Monitor,
+        logs = listOf(
+            "MOTTY v1.0.0 initializing...",
+            "[OK] Serial connection established.",
+            "clear-history should only reset visible monitor output"
+        ),
+        monitorLineEnding = MonitorLineEnding.CRLF,
+        canSendMonitorInput = true
     )
 }
 
@@ -841,7 +891,8 @@ internal fun ServiceConfigRoute(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(20.dp),
+            .padding(20.dp)
+            .testTag("service_config_route"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         TaskHero(

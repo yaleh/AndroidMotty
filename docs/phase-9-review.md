@@ -9,8 +9,8 @@ Proposal: `docs/proposals/proposal-flash-package-download-and-firmware-contract.
 Artifacts reviewed in this phase:
 
 - Prototype image: [mobile-flash.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/mobile-flash.png)
-- Android prototype evidence: [phase1-flash-prototype-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/phase1-flash-prototype-device.png)
-- Android runtime evidence: [phase1-flash-runtime-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/phase1-flash-runtime-device.png)
+- Android prototype evidence: [phase1-flash-prototype-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/phase1-flash-prototype-device.png)
+- Android runtime evidence: [phase1-flash-runtime-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/phase1-flash-runtime-device.png)
 
 TDD coverage executed in this phase:
 
@@ -41,8 +41,8 @@ Architect check for this phase:
 Artifacts reviewed in this phase:
 
 - Prototype image: [mobile-flash.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/mobile-flash.png)
-- Android runtime evidence: [phase2-flash-runtime-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/phase2-flash-runtime-device.png)
-- Android prototype evidence: [phase2-flash-prototype-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/phase2-flash-prototype-device.png)
+- Android runtime evidence: [phase2-flash-runtime-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/phase2-flash-runtime-device.png)
+- Android prototype evidence: [phase2-flash-prototype-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/phase2-flash-prototype-device.png)
 
 Device verification:
 
@@ -78,8 +78,8 @@ Architect check for this phase:
 Artifacts reviewed in this phase:
 
 - Prototype image: [mobile-flash.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/mobile-flash.png)
-- Android runtime evidence: [phase2-flash-runtime-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/phase2-flash-runtime-device.png)
-- Android prototype evidence: [phase2-flash-prototype-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/phase2-flash-prototype-device.png)
+- Android runtime evidence: [phase2-flash-runtime-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/phase2-flash-runtime-device.png)
+- Android prototype evidence: [phase2-flash-prototype-device.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/phase2-flash-prototype-device.png)
 
 TDD coverage executed in this phase:
 

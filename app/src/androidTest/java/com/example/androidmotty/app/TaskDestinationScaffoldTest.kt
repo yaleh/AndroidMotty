@@ -1,8 +1,7 @@
 package com.example.androidmotty.app
 
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -17,7 +16,7 @@ import org.junit.Test
 
 class TaskDestinationScaffoldTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createComposeRule()
 
     @Test
     fun scaffoldExposesPeerTaskNavigationAndSettingsEntry() {
@@ -66,5 +65,26 @@ class TaskDestinationScaffoldTest {
             assertTrue(openedSettings)
             assertEquals(AppDestination.Flash.route, navigatedRoute)
         }
+    }
+
+    @Test
+    fun scaffoldCanRenderSettingsAsSelectedRoute() {
+        composeRule.setContent {
+            TaskDestinationScaffold(
+                currentRoute = AppDestination.Config.route,
+                sessionOwner = SessionOwner.None,
+                baseUrl = "http://192.168.3.246:8765",
+                onOpenSettings = {},
+                onNavigate = {}
+            ) {
+                TaskPlaceholder(
+                    title = "Settings",
+                    message = "Settings page"
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("SETTINGS").assertIsDisplayed()
+        composeRule.onNodeWithText("Settings page").assertIsDisplayed()
     }
 }

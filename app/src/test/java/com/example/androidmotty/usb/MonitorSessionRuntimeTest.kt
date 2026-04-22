@@ -314,6 +314,48 @@ class MonitorSessionRuntimeTest {
     }
 
     @Test
+    fun `clear monitor history removes visible console lines without changing session ownership`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Shell Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val connection = FakeSerialConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectMonitor(device, 115200)
+        advanceUntilIdle()
+        connection.enqueueRead("boot ok".encodeToByteArray())
+        advanceUntilIdle()
+        runtime.sendMonitorInput("help")
+        advanceUntilIdle()
+
+        assertTrue(runtime.state.logs.isNotEmpty())
+        assertEquals(SessionOwner.Monitor, runtime.state.owner)
+        assertEquals(MonitorConnectionState.Monitoring, runtime.state.connectionState)
+
+        runtime.clearMonitorHistory()
+
+        assertTrue(runtime.state.logs.isEmpty())
+        assertEquals(null, runtime.state.lastMonitorSendError)
+        assertEquals(SessionOwner.Monitor, runtime.state.owner)
+        assertEquals(MonitorConnectionState.Monitoring, runtime.state.connectionState)
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
     fun `start flash owns session and reports progress`() = runTest {
         val device = UsbSerialDevice(
             deviceId = "usb-1",

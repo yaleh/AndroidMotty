@@ -78,8 +78,9 @@ The preview entrypoint is `preview/mobile/index.html` and each screen is address
 
 - task surfaces use a fixed dark palette
 - dynamic colors are disabled for prototype-critical task surfaces
-- bottom task navigation remains limited to `monitor`, `tunnel`, and `flash`
+- bottom task navigation includes `monitor`, `tunnel`, `flash`, and `settings`
 - settings remains reachable without introducing a cross-task selected-device scope
+- shared route content must render below the status bar on Android devices while preserving edge-to-edge styling where intentional
 
 ## Browser Review Procedure
 
@@ -97,6 +98,5 @@ For each frontend phase:
 
 ## Intentional Deviations Allowed
 
-- Android settings entry may remain outside bottom task navigation
 - preview states may compress copy to stable review phrases instead of shipping labels
 - Android runtime-only controls may be absent from the browser preview when they would imply fake behavior

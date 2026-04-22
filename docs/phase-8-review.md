@@ -19,7 +19,7 @@ Proposal: `docs/proposals/proposal-service-endpoint-default-and-history.md`
   - `saveButtonEnablesWhenRecentEndpointPopulatesField`
 - Debug-route device evidence was captured for the settings/config surface:
   - UI hierarchy dump: [service-config-route.xml](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/service-config-route.xml)
-  - screenshot: [service-config-route.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/service-config-route.png)
+  - screenshot: [service-config-route.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/service-config-route.png)
 - Emulator debug-entrypoint validation passed:
   - `DebugEntryPointsInstrumentedTest`
   - route retargeting from `tunnel` back to `monitor`
@@ -27,7 +27,7 @@ Proposal: `docs/proposals/proposal-service-endpoint-default-and-history.md`
   - deep-link and broadcast receiver resolution
 - Emulator startup evidence was captured for default cold-launch diagnostics:
   - UI hierarchy dump: [phase8-monitor-default.xml](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/phase8-monitor-default.xml)
-  - screenshot: [phase8-monitor-default.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/phase8-monitor-default.png)
+  - screenshot: [phase8-monitor-default.png](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/.codex-artifacts/archive/2026-04-22-plan-010/phase8-monitor-default.png)
 - The captured settings route confirms:
   - current endpoint field renders `http://localhost`
   - fallback copy explicitly says `Default fallback: http://localhost`

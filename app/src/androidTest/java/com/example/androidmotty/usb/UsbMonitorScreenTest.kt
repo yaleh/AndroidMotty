@@ -36,6 +36,7 @@ class UsbMonitorScreenTest {
                     onConnect = { _ -> },
                     onDisconnect = {},
                     onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
                     onSetMonitorLineEnding = {}
                 )
             }
@@ -77,6 +78,7 @@ class UsbMonitorScreenTest {
                     onConnect = { _ -> },
                     onDisconnect = {},
                     onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
                     onSetMonitorLineEnding = {}
                 )
             }
@@ -119,6 +121,7 @@ class UsbMonitorScreenTest {
                     onConnect = { _ -> },
                     onDisconnect = {},
                     onSendMonitorInput = { sentText = it },
+                    onClearMonitorHistory = {},
                     onSetMonitorLineEnding = {}
                 )
             }
@@ -162,6 +165,7 @@ class UsbMonitorScreenTest {
                     onConnect = { _ -> },
                     onDisconnect = {},
                     onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
                     onSetMonitorLineEnding = {}
                 )
             }
@@ -192,6 +196,7 @@ class UsbMonitorScreenTest {
                     onConnect = { _ -> },
                     onDisconnect = {},
                     onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
                     onSetMonitorLineEnding = {}
                 )
             }
@@ -227,6 +232,7 @@ class UsbMonitorScreenTest {
                     onConnect = { _ -> },
                     onDisconnect = {},
                     onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
                     onSetMonitorLineEnding = {}
                 )
             }
@@ -241,5 +247,35 @@ class UsbMonitorScreenTest {
             composeRule.onAllNodesWithText("Flash selected project").fetchSemanticsNodes().isEmpty()
         )
         assertTrue(composeRule.onAllNodesWithText("Flash").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun exposesClearHistoryActionForVisibleConsoleOutput() {
+        var cleared = 0
+
+        composeRule.setContent {
+            AndroidMottyTheme {
+                UsbMonitorScreen(
+                    state = MonitorSessionState(
+                        connectionState = MonitorConnectionState.Monitoring,
+                        owner = SessionOwner.Monitor,
+                        logs = listOf("boot ok"),
+                        canSendMonitorInput = true
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onConnect = { _ -> },
+                    onDisconnect = {},
+                    onSendMonitorInput = {},
+                    onClearMonitorHistory = { cleared += 1 },
+                    onSetMonitorLineEnding = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("monitor_clear_history_action").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("monitor_clear_history_action").performClick()
+
+        assertEquals(1, cleared)
     }
 }

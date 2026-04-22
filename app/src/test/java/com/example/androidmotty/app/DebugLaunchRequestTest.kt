@@ -63,6 +63,24 @@ class DebugLaunchRequestTest {
     }
 
     @Test
+    fun `parse accepts evidence monitor review state only for monitor route`() {
+        val monitorRequest = DebugLaunchRequest.parse(
+            rawRoute = "monitor",
+            rawBaseUrl = null,
+            rawMonitorReviewState = "evidence"
+        )
+        val flashRequest = DebugLaunchRequest.parse(
+            rawRoute = "flash",
+            rawBaseUrl = null,
+            rawMonitorReviewState = "evidence"
+        )
+
+        assertEquals(MonitorReviewState.Evidence, monitorRequest.monitorReviewState)
+        assertTrue(monitorRequest.isReviewStateRequest)
+        assertNull(flashRequest.monitorReviewState)
+    }
+
+    @Test
     fun `parse accepts prototype review states for tunnel and flash only on matching routes`() {
         val tunnelRequest = DebugLaunchRequest.parse(
             rawRoute = "tunnel",

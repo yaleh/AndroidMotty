@@ -197,6 +197,13 @@ class MonitorSessionRuntime(
         state = state.copy(monitorLineEnding = lineEnding)
     }
 
+    fun clearMonitorHistory() {
+        state = state.copy(
+            logs = emptyList(),
+            lastMonitorSendError = null
+        )
+    }
+
     suspend fun sendMonitorInput(text: String) {
         transitionMutex.withLock {
             val connection = activeConnection

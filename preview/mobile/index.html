@@ -39,6 +39,20 @@
               "lineEnding": "CRLF",
               "placeholder": "Connect to send commands",
               "primaryAction": "CONNECT"
+            },
+            "evidence": {
+              "deviceLabel": "1A86:7523 bl616",
+              "baudLabel": "115200",
+              "permissionLabel": "PERMISSION GRANTED",
+              "contentBody": [
+                "MOTTY v1.0.0 initializing...",
+                "[OK] Serial connection established.",
+                "clear-history should only reset visible monitor output"
+              ],
+              "lineEnding": "CRLF",
+              "placeholder": "Type command",
+              "clearActionLabel": "Clear",
+              "hidePrimaryAction": true
             }
           }
         },
@@ -50,6 +64,7 @@
               "topCardTitle": "Serial target",
               "subtitle": "No device selected",
               "summary": ["2000000", "UNLOCKED"],
+              "endpointLabel": "http://localhost",
               "contentTitle": "Tunnel link",
               "contentBody": ["Inbound 0/0B", "Outbound 0/0B", "Last event: No tunnel activity yet"],
               "primaryAction": "Start tunnel"
@@ -59,6 +74,7 @@
               "topCardTitle": "Serial target",
               "subtitle": "1A86:7523 bl616",
               "summary": ["115200", "PERMISSION GRANTED"],
+              "endpointLabel": "https://api.motty.local:8443",
               "contentTitle": "Tunnel status",
               "contentBody": ["socket: connected", "serial: reconnecting", "last error: timeout"],
               "secondaryTitle": "Bridge log",
@@ -75,6 +91,7 @@
               "topCardTitle": "Serial target",
               "subtitle": "No device selected",
               "summary": ["No project", "PENDING"],
+              "endpointLabel": "http://localhost",
               "contentTitle": "Project readiness",
               "contentBody": ["No project selected", "No artifact summary yet", "Progress appears after flashing starts"],
               "primaryAction": "Start flash"
@@ -84,6 +101,7 @@
               "topCardTitle": "Serial target",
               "subtitle": "1A86:7523 bl616",
               "summary": ["115200", "READY TO FLASH"],
+              "endpointLabel": "https://api.motty.local:8443",
               "contentTitle": "Project",
               "contentBody": ["bl616-main_v1.2", "Artifacts: 3", "Erase: chip erase"],
               "secondaryTitle": "Artifacts",

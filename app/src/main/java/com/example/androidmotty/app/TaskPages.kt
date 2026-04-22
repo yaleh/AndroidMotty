@@ -1,6 +1,7 @@
 package com.example.androidmotty.app
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -178,6 +179,7 @@ internal fun FlashTaskPage(
 
     FlashTaskPage(
         devices = devices,
+        endpointLabel = baseUrl,
         projectState = projectState,
         selectedProjectId = selectedProjectId,
         flashProgress = flashProgress,
@@ -208,6 +210,7 @@ internal fun FlashTaskPage(
 @Composable
 internal fun FlashTaskPage(
     devices: List<UsbSerialDevice>,
+    endpointLabel: String,
     projectState: ProjectListUiState,
     selectedProjectId: String?,
     flashProgress: FlashProgress?,
@@ -243,6 +246,10 @@ internal fun FlashTaskPage(
             emptyText = lockedMessage ?: "No serial target detected.",
             onSelectDevice = onSelectDevice,
             onRefresh = onRefresh
+        )
+        FlashEndpointPanel(
+            endpointLabel = endpointLabel,
+            modifier = Modifier.testTag("flash_endpoint_panel")
         )
         FlashProjectPanel(
             projectState = projectState,
@@ -358,10 +365,15 @@ private fun CompactDevicePanel(
 @Composable
 private fun CompactPanelField(
     text: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     Surface(
-        modifier = modifier,
+        modifier = if (onClick == null) {
+            modifier
+        } else {
+            modifier.clickable(onClick = onClick)
+        },
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp
@@ -451,6 +463,37 @@ private fun TunnelEndpointPanel(
 }
 
 @Composable
+private fun FlashEndpointPanel(
+    endpointLabel: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.SettingsEthernet,
+                contentDescription = "Flash endpoint",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp)
+            )
+            CompactPanelField(
+                text = endpointLabel.ifBlank { "No endpoint configured" },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
 private fun TunnelStatusPanel(
     tunnelDiagnostics: TunnelDiagnostics,
     canDisconnect: Boolean,
@@ -507,6 +550,12 @@ private fun FlashProjectPanel(
     onCancelFlash: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var projectSelectorExpanded by rememberSaveable(
+        selectedProject?.id,
+        projectState.projects.map { it.id }.toTypedArray()
+    ) {
+        mutableStateOf(false)
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -529,7 +578,14 @@ private fun FlashProjectPanel(
                 )
                 CompactPanelField(
                     text = selectedProject?.name ?: projectState.projects.firstOrNull()?.name ?: "No project selected",
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("flash_project_selector_field"),
+                    onClick = {
+                        if (projectState.projects.isNotEmpty()) {
+                            projectSelectorExpanded = !projectSelectorExpanded
+                        }
+                    }
                 )
                 IconButton(onClick = onCancelFlash, enabled = canCancel) {
                     Icon(
@@ -550,17 +606,6 @@ private fun FlashProjectPanel(
                 }
                 selectedProject == null -> {
                     Text("No project selected", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (projectState.projects.isNotEmpty()) {
-                        projectState.projects.forEach { project ->
-                            SelectableDeviceCard(
-                                title = project.name,
-                                supporting = "Chip ${project.chip}  Artifacts ${project.firmwareCount}",
-                                selected = false,
-                                actionLabel = "Select project",
-                                onClick = { onSelectProject(project) }
-                            )
-                        }
-                    }
                 }
                 else -> {
                     Text(
@@ -617,6 +662,27 @@ private fun FlashProjectPanel(
                         selectedProject.firmware.forEach { artifact ->
                             StatusLine(text = artifact.name)
                         }
+                    }
+                }
+            }
+            if (projectState.projects.isNotEmpty() && (projectSelectorExpanded || selectedProject == null)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    projectState.projects.forEach { project ->
+                        SelectableDeviceCard(
+                            title = project.name,
+                            supporting = "Chip ${project.chip}  Artifacts ${project.firmwareCount}",
+                            selected = selectedProject?.id == project.id,
+                            actionLabel = if (selectedProject?.id == project.id) {
+                                "Selected"
+                            } else {
+                                "Select project"
+                            },
+                            onClick = {
+                                onSelectProject(project)
+                                projectSelectorExpanded = false
+                            }
+                        )
                     }
                 }
             }
