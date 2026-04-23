@@ -1,5 +1,8 @@
 package com.example.androidmotty.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +38,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -44,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,6 +59,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.core.content.ContextCompat
 import com.example.androidmotty.data.api.CachedFirmwareArtifactSource
 import com.example.androidmotty.data.api.FileBinaryAssetCache
 import com.example.androidmotty.data.api.FirmwareArtifactDownloader
@@ -81,6 +87,7 @@ import com.example.androidmotty.usb.MonitorSessionRuntime
 import com.example.androidmotty.usb.MonitorSessionState
 import com.example.androidmotty.usb.SessionOwner
 import com.example.androidmotty.usb.TunnelDiagnostics
+import com.example.androidmotty.usb.UsbDeviceRefreshController
 import com.example.androidmotty.usb.UsbSerialDevice
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.launch
@@ -198,6 +205,7 @@ fun AppShell(
     val navController = rememberNavController()
     val navBackStackEntry = navController.currentBackStackEntryAsState()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val persistedBaseUrl = remember { mutableStateOf(serviceConfigStore.loadBaseUrl()) }
     val endpointHistory = remember { mutableStateOf(serviceConfigStore.loadBaseUrlHistory()) }
     val currentBaseUrl = remember {
@@ -248,6 +256,12 @@ fun AppShell(
     }
     val runtimeState by runtime.stateFlow.collectAsState()
     val scope = rememberCoroutineScope()
+    val usbRefreshController = remember(runtime, scope) {
+        UsbDeviceRefreshController(
+            coroutineScope = scope,
+            onRefresh = { runtime.refreshDevices() }
+        )
+    }
     val effectiveBaseUrlSource = AppShell.effectiveBaseUrlSource(
         persistedBaseUrl = persistedBaseUrl.value,
         debugLaunchRequest = debugLaunchRequest
@@ -293,6 +307,26 @@ fun AppShell(
 
     LaunchedEffect(runtime) {
         runtime.refreshDevices()
+    }
+
+    DisposableEffect(context, lifecycleOwner, usbRefreshController) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                usbRefreshController.handleUsbAction(intent?.action)
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            UsbDeviceRefreshController.intentFilter(),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        lifecycleOwner.lifecycle.addObserver(usbRefreshController)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(usbRefreshController)
+            runCatching { context.unregisterReceiver(receiver) }
+        }
     }
 
     NavHost(
