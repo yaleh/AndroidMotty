@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,17 @@ import androidx.compose.ui.unit.dp
 private val TaskCardShape = RoundedCornerShape(28.dp)
 private val TaskChipShape = RoundedCornerShape(999.dp)
 
+internal object ShellLayoutSpec {
+    const val usesBoundedWindow: Boolean = true
+    const val taskPageVerticalPaddingDp: Int = 14
+    private const val routeHorizontalPaddingDp: Int = 20
+
+    val routePadding = PaddingValues(
+        horizontal = routeHorizontalPaddingDp.dp,
+        vertical = taskPageVerticalPaddingDp.dp
+    )
+}
+
 @Composable
 internal fun TaskPageFrame(
     title: String,
@@ -44,7 +56,7 @@ internal fun TaskPageFrame(
     Column(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(ShellLayoutSpec.routePadding),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content
     )

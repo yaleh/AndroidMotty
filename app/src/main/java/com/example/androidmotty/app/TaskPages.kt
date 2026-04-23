@@ -13,13 +13,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +54,7 @@ import com.example.androidmotty.usb.TunnelDiagnostics
 import com.example.androidmotty.usb.UsbSerialDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.net.URI
 
 data class PackageDownloadUiState(
     val isDownloading: Boolean = false,
@@ -61,12 +62,26 @@ data class PackageDownloadUiState(
     val errorMessage: String? = null
 )
 
+internal object EndpointPresentation {
+    fun compactLabel(endpointLabel: String): String {
+        val normalized = endpointLabel.trim()
+        if (normalized.isBlank()) return "No endpoint configured"
+        return runCatching {
+            val uri = URI(normalized)
+            val host = uri.host ?: return normalized
+            val port = if (uri.port >= 0) ":${uri.port}" else ""
+            "$host$port"
+        }.getOrDefault(normalized)
+    }
+}
+
 @Composable
 internal fun TunnelTaskPage(
     devices: List<UsbSerialDevice>,
     endpointLabel: String,
     lockedMessage: String?,
     onRefresh: () -> Unit,
+    onEditEndpoint: () -> Unit,
     onStartTunnel: (UsbSerialDevice, Int) -> Unit,
     onDisconnect: () -> Unit,
     tunnelDiagnostics: TunnelDiagnostics = TunnelDiagnostics(),
@@ -82,6 +97,7 @@ internal fun TunnelTaskPage(
         endpointLabel = endpointLabel,
         lockedMessage = lockedMessage,
         onRefresh = onRefresh,
+        onEditEndpoint = onEditEndpoint,
         onStartTunnel = onStartTunnel,
         onDisconnect = onDisconnect,
         tunnelDiagnostics = tunnelDiagnostics,
@@ -101,6 +117,7 @@ internal fun TunnelTaskPage(
     endpointLabel: String,
     lockedMessage: String?,
     onRefresh: () -> Unit,
+    onEditEndpoint: () -> Unit = {},
     onStartTunnel: (UsbSerialDevice, Int) -> Unit,
     onDisconnect: () -> Unit,
     tunnelDiagnostics: TunnelDiagnostics = TunnelDiagnostics(),
@@ -131,9 +148,9 @@ internal fun TunnelTaskPage(
             onSelectDevice = onSelectDevice,
             onRefresh = onRefresh
         )
-        TunnelEndpointPanel(
+        EndpointContextPanel(
             endpointLabel = endpointLabel,
-            onOpenEndpoint = {},
+            onEditEndpoint = onEditEndpoint,
             modifier = Modifier.testTag("tunnel_endpoint_panel")
         )
         TunnelStatusPanel(
@@ -166,6 +183,7 @@ internal fun FlashTaskPage(
     devices: List<UsbSerialDevice>,
     flashProgress: FlashProgress?,
     errorMessage: String?,
+    onEditEndpoint: () -> Unit = {},
     owner: SessionOwner = SessionOwner.None,
     connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
     showPrimaryAction: Boolean = true
@@ -184,6 +202,7 @@ internal fun FlashTaskPage(
         selectedProjectId = selectedProjectId,
         flashProgress = flashProgress,
         errorMessage = errorMessage,
+        onEditEndpoint = onEditEndpoint,
         lockedMessage = taskNavigationLockedMessage(owner),
         onRefresh = {
             scope.launch {
@@ -215,6 +234,7 @@ internal fun FlashTaskPage(
     selectedProjectId: String?,
     flashProgress: FlashProgress?,
     errorMessage: String?,
+    onEditEndpoint: () -> Unit = {},
     packageDownloadState: PackageDownloadUiState = PackageDownloadUiState(),
     lockedMessage: String?,
     onRefresh: () -> Unit,
@@ -247,8 +267,9 @@ internal fun FlashTaskPage(
             onSelectDevice = onSelectDevice,
             onRefresh = onRefresh
         )
-        FlashEndpointPanel(
+        EndpointContextPanel(
             endpointLabel = endpointLabel,
+            onEditEndpoint = onEditEndpoint,
             modifier = Modifier.testTag("flash_endpoint_panel")
         )
         FlashProjectPanel(
@@ -391,14 +412,16 @@ private fun CompactPanelField(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Icon(
-                imageVector = Icons.Filled.ArrowDropDown,
-                contentDescription = "Open selector",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .size(20.dp)
-            )
+            if (onClick != null) {
+                Icon(
+                    imageVector = Icons.Filled.ArrowDropDown,
+                    contentDescription = "Open selector",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .size(20.dp)
+                )
+            }
         }
     }
 }
@@ -425,11 +448,13 @@ private fun CompactPermissionStatus(granted: Boolean) {
 }
 
 @Composable
-private fun TunnelEndpointPanel(
+private fun EndpointContextPanel(
     endpointLabel: String,
-    onOpenEndpoint: () -> Unit,
+    onEditEndpoint: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val compactEndpointLabel = EndpointPresentation.compactLabel(endpointLabel)
+    val fullEndpointLabel = endpointLabel.trim()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -444,51 +469,34 @@ private fun TunnelEndpointPanel(
         ) {
             Icon(
                 imageVector = Icons.Filled.SettingsEthernet,
-                contentDescription = "Tunnel endpoint",
+                contentDescription = "Service endpoint",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp)
             )
-            CompactPanelField(
-                text = endpointLabel.ifBlank { "No endpoint configured" },
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = onOpenEndpoint) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Service endpoint",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                StatusLine(text = compactEndpointLabel)
+                if (fullEndpointLabel.isNotBlank() && fullEndpointLabel != compactEndpointLabel) {
+                    Text(
+                        text = fullEndpointLabel,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            IconButton(onClick = onEditEndpoint) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Launch,
-                    contentDescription = "Open endpoint"
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = "Edit endpoint"
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun FlashEndpointPanel(
-    endpointLabel: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Filled.SettingsEthernet,
-                contentDescription = "Flash endpoint",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp)
-            )
-            CompactPanelField(
-                text = endpointLabel.ifBlank { "No endpoint configured" },
-                modifier = Modifier.weight(1f)
-            )
         }
     }
 }

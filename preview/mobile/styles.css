@@ -17,7 +17,7 @@ body {
 .phone-shell {
   width: min(390px, 100vw);
   min-height: 844px;
-  padding: 24px 18px 164px;
+  padding: 16px 18px 164px;
 }
 
 .shell-header,
@@ -106,7 +106,7 @@ h1 {
 }
 
 .phone-shell-monitor {
-  padding-top: 48px;
+  padding-top: 32px;
   padding-bottom: 188px;
 }
 

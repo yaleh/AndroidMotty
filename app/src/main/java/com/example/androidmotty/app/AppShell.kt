@@ -5,13 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -403,6 +400,11 @@ fun AppShell(
                             }
                         }
                     },
+                    onEditEndpoint = {
+                        navController.navigate(AppDestination.Config.route) {
+                            launchSingleTop = true
+                        }
+                    },
                     onDisconnect = if (debugLaunchRequest.tunnelReviewState == ScreenReviewState.Prototype) {
                         {}
                     } else {
@@ -506,6 +508,11 @@ fun AppShell(
                     selectedProjectId = selectedFlashProjectId.value,
                     flashProgress = flashState.flashProgress,
                     errorMessage = flashState.errorMessage,
+                    onEditEndpoint = {
+                        navController.navigate(AppDestination.Config.route) {
+                            launchSingleTop = true
+                        }
+                    },
                     packageDownloadState = packageDownloadState,
                     lockedMessage = taskNavigationLockedMessageForRoute(
                         currentRoute = AppDestination.Flash.route,
@@ -577,7 +584,7 @@ internal fun TaskDestinationScaffold(
     content: @Composable () -> Unit
 ) {
     Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
+        contentWindowInsets = WindowInsets(0.dp),
         bottomBar = {
             Column(
                 modifier = Modifier
@@ -891,7 +898,7 @@ internal fun ServiceConfigRoute(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(20.dp)
+            .padding(ShellLayoutSpec.routePadding)
             .testTag("service_config_route"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {

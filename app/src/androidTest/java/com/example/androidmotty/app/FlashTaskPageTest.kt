@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import com.example.androidmotty.ui.theme.AndroidMottyTheme
 import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
@@ -96,22 +97,22 @@ class FlashTaskPageTest {
         composeRule.onNodeWithTag("flash_device_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("flash_endpoint_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("flash_project_panel").assertIsDisplayed()
-        composeRule.onNodeWithTag("flash_progress_panel").assertIsDisplayed()
-        composeRule.onNodeWithTag("flash_primary_action").assertIsDisplayed()
-        composeRule.onNodeWithText("PERMISSION GRANTED").assertIsDisplayed()
+        composeRule.onNodeWithTag("flash_progress_panel").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("flash_primary_action").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("PERMISSION GRANTED").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("https://api.motty.local:8443").assertIsDisplayed()
         composeRule.onNodeWithText("bl616-main_v1.2").assertIsDisplayed()
         composeRule.onNodeWithText("FLASH READY").assertIsDisplayed()
         composeRule.onNodeWithText("PACKAGE READY").assertIsDisplayed()
-        composeRule.onNodeWithText("webesp-firmware.zip").assertIsDisplayed()
-        composeRule.onNodeWithText("Download package").assertIsDisplayed()
-        composeRule.onNodeWithText("Saved to Downloads/webesp-firmware.zip").assertIsDisplayed()
-        composeRule.onNodeWithText("firmware_image.bin").assertIsDisplayed()
-        composeRule.onNodeWithText("checksum.sha256").assertIsDisplayed()
-        composeRule.onNodeWithText("application_config.json").assertIsDisplayed()
-        composeRule.onNodeWithText("phase: write").assertIsDisplayed()
-        composeRule.onNodeWithText("62%").assertIsDisplayed()
-        composeRule.onNodeWithText("detail: 0x2300").assertIsDisplayed()
+        composeRule.onNodeWithText("Package: webesp-firmware.zip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Download package").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Saved to Downloads/webesp-firmware.zip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("firmware_image.bin").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("checksum.sha256").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("application_config.json").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("phase: write").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("62%").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("detail: 0x2300").performScrollTo().assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Serial target").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Project readiness").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Selected for flashing").fetchSemanticsNodes().isEmpty())
@@ -254,7 +255,7 @@ class FlashTaskPageTest {
 
         composeRule.onNodeWithText("Downloading package...").assertIsDisplayed().assertIsNotEnabled()
         composeRule.onNodeWithText("Project package request failed: 404").assertIsDisplayed()
-        composeRule.onNodeWithText("waiting").assertIsDisplayed()
+        composeRule.onNodeWithText("waiting").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -292,8 +293,8 @@ class FlashTaskPageTest {
         }
 
         composeRule.onNodeWithTag("flash_project_selector_field").performClick()
-        composeRule.onNodeWithText("demo-board").assertIsDisplayed()
-        composeRule.onNodeWithText("Select project").assertIsDisplayed()
+        composeRule.onNodeWithText("demo-board").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Select project").performScrollTo().assertIsDisplayed()
     }
 }
 
