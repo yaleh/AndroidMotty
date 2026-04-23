@@ -39,7 +39,7 @@ Primary goals:
 1. rename the user-facing app from `Android Motty` to `Motty`
 2. make `monitor`, `tunnel`, and `flash` substantially more compact on real devices
 3. remove duplicated normal-state device, permission, and selection information
-4. restore explicit baud configurability where runtime behavior depends on it
+4. restore direct baud configurability on `monitor`, `tunnel`, and `flash`
 5. make task primary actions reflect actual runtime state
 6. add route-level `flash` project refresh
 7. redesign `flash` progress into a compact, visual operating surface
@@ -98,7 +98,7 @@ This is visible in [motty-tunnel-post-permission.png](C:/Users/calvi/AndroidStud
 
 The code confirms the bug: [AppShell.kt](C:/Users/calvi/AndroidStudioProjects/AndroidMotty/app/src/main/java/com/example/androidmotty/app/AppShell.kt) hardcodes the tunnel bottom CTA text to `Connect`.
 
-### 4. Baud Is Operationally Important But Not Intentionally Editable In Live UI
+### 4. Baud Is A High-Frequency Control But Not Directly Editable In Live UI
 
 Current behavior is inconsistent:
 
@@ -106,7 +106,7 @@ Current behavior is inconsistent:
 - `tunnel` stores a route-local baud draft, but the live surface does not present a practical editable control
 - `flash` shows baud as static text only
 
-This creates a mismatch between runtime behavior and user expectations. A tool that depends on serial parameters should make them reachable, even if collapsed by default.
+This creates a mismatch between runtime behavior and real operation. In this product, baud is not an obscure advanced setting. It is a high-frequency control and must be directly editable from the main surface of `monitor`, `tunnel`, and `flash`.
 
 ### 5. Endpoint And Status Panels Consume Too Much First-Screen Space
 
@@ -176,15 +176,20 @@ Primary bottom actions must reflect runtime truth:
 
 The panel-level stop icon in `tunnel` should be removed or demoted once the bottom CTA owns disconnect behavior.
 
-### 4. Restore Baud Access Through Collapsed Advanced Controls
+### 4. Restore Direct Baud Editing On All Three Task Pages
 
-Add a real advanced-control affordance for `monitor` and `tunnel`:
+Baud must be directly editable from the main task surface of:
 
-- collapsed by default
-- editable on demand
-- locked when a task owns the active session
+- `monitor`
+- `tunnel`
+- `flash`
 
-`flash` should continue to default to project or local-package baud, but should render baud in a denser, more reviewable way.
+Rules:
+
+- the baud control is visible without opening an advanced sheet
+- the baud control remains task-local
+- the control becomes read-only while the current task owns an active session
+- `flash` may still initialize baud from the selected project or local package, but the operator must be able to override it directly from the page
 
 ### 5. Compress Endpoint Context
 
@@ -238,17 +243,17 @@ Cons:
 
 Recommended decision: reject.
 
-### Option B: Collapse Advanced Settings But Keep Them Reachable
+### Option B: Keep Baud Directly Editable In The Main Task Surface
 
 Pros:
 
 - preserves operational flexibility
-- removes constant noise from the first screen
-- matches phone-sized usage better
+- matches real high-frequency use
+- keeps serial setup visible at the point of action
 
 Cons:
 
-- adds one more interaction to reach baud editing
+- makes first-screen layout slightly tighter
 
 Recommended decision: accept.
 
@@ -268,7 +273,7 @@ Recommended decision: reject.
 ## Risks
 
 1. a compacted preflight header could hide important error states if not modeled carefully
-2. baud controls could become too hidden if the advanced affordance is ambiguous
+2. direct baud controls could crowd the preflight header if layout is not kept compact
 3. changing CTA state logic could regress existing tests or route assumptions
 4. adding project refresh could accidentally reinitialize selected project or local package state
 5. compressing `flash` progress could make detailed phase information harder to inspect if detail is not preserved somewhere
@@ -276,7 +281,7 @@ Recommended decision: reject.
 ## Mitigations
 
 - use explicit state chips or one-line status text for warnings and errors
-- make advanced controls discoverable through a labeled affordance rather than icon-only behavior
+- keep baud editing inline but compact, with strong numeric readability and stable width
 - add TDD coverage for CTA text and enabled-state transitions
 - keep project refresh scoped to project metadata; preserve valid current selection across reload
 - retain phase detail in the compact summary line or expandable detail area
@@ -288,7 +293,7 @@ This proposal should be considered successful only when all of the following are
 - Android system UI exposes the product name as `Motty`
 - one-device runtime no longer shows repeated identity, permission, and selection blocks
 - `tunnel` connected state does not leave the bottom CTA labeled `CONNECT`
-- baud is intentionally user-editable for `monitor` and `tunnel`
+- baud is directly user-editable on `monitor`, `tunnel`, and `flash`
 - `flash` exposes a route-level project refresh action
 - `flash` progress is compact and visual rather than a sparse multi-line status card
 - first-screen task density on phone hardware is materially improved without removing multi-device support
