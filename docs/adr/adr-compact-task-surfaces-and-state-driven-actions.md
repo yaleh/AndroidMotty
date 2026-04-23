@@ -67,12 +67,12 @@ Required mappings:
 - Endpoint context should be lightweight and subordinate to the task's main work.
 - Supporting labels such as `Service endpoint` and `Tunnel status` should be minimized or removed when the surrounding structure already makes their purpose obvious.
 
-### 4. Parameters Stay Reachable But Collapsed By Default
+### 4. Baud Is Directly Editable In The Main Task Surface
 
 - Baud remains task-local and user-controllable.
-- Baud editing must be reachable in the live UI for `monitor` and `tunnel`.
-- Advanced parameters should be collapsed by default in the normal path.
-- The default task surface should not spend major first-screen space on rarely changed parameters.
+- Baud is a high-frequency control and must be directly editable from the live UI for `monitor`, `tunnel`, and `flash`.
+- The baud control remains visible in the normal path rather than being hidden behind an advanced sheet.
+- While a task owns an active session, the baud control becomes read-only instead of disappearing.
 
 ### 5. Progress Must Be Dense And Visually Legible
 
@@ -107,7 +107,7 @@ Primary actions and visible status must derive from runtime ownership and connec
 
 ### 4. Compression Without Ambiguity
 
-The UI should reduce space and repeated labels, but not at the cost of hiding the actual target, effective endpoint, or editable parameters.
+The UI should reduce space and repeated labels, but not at the cost of hiding the actual target, effective endpoint, or high-frequency editable parameters such as baud.
 
 ### 5. Keep Task Surfaces Stable Across State Changes
 
@@ -119,7 +119,7 @@ Positive consequences:
 
 - the app becomes faster to read and operate on a phone
 - `tunnel` and `monitor` gain correct state-driven connect/disconnect behavior
-- baud becomes intentionally available rather than incidentally hidden in code
+- baud becomes intentionally and directly editable rather than incidentally hidden in code
 - `flash` gains a more useful progress surface and a clear project refresh affordance
 - Android system prompts and launcher naming align with product expectations
 
@@ -127,7 +127,7 @@ Costs and constraints:
 
 - some existing shared UI blocks will need to be decomposed or heavily simplified
 - tests that assert current copy and current panel hierarchy will need to change
-- route-level state wiring will become slightly more explicit because CTA text and advanced settings must derive from task state
+- route-level state wiring will become slightly more explicit because CTA text and inline baud editability must derive from task state
 
 ## Implementation Guidance
 
@@ -135,7 +135,7 @@ Future implementation should satisfy these checks:
 
 - no task page keeps a fixed `Connect` label while its runtime state is connected
 - one-device runtime does not repeat identity, selection, and permission information in multiple stacked blocks
-- baud is user-editable from `monitor` and `tunnel`, but not forced into the always-visible path
+- baud is directly user-editable from `monitor`, `tunnel`, and `flash`
 - `flash` exposes an explicit project refresh action
 - `flash` progress uses a compact visual model
 - `Motty` is the user-facing app name in Android surfaces
