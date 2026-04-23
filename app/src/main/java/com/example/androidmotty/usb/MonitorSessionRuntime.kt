@@ -3,6 +3,7 @@ package com.example.androidmotty.usb
 import com.example.androidmotty.data.api.TunnelClient
 import com.example.androidmotty.data.api.TunnelConnection
 import com.example.androidmotty.data.api.TunnelEvent
+import com.example.androidmotty.data.api.DownloadedFirmwareAssets
 import com.example.androidmotty.feature.projects.ProjectSummary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -124,6 +125,33 @@ class MonitorSessionRuntime(
         project: ProjectSummary,
         baudRate: Int
     ) {
+        val assets = runCatching { firmwareArtifactSource.download(baseUrl, project) }
+            .onFailure { error ->
+                desiredOwner = SessionOwner.None
+                state = state.copy(
+                    connectionState = MonitorConnectionState.Error,
+                    owner = SessionOwner.None,
+                    canSendMonitorInput = false,
+                    lastMonitorSendError = null,
+                    flashProgress = null,
+                    errorMessage = error.message ?: "Artifact download failed"
+                )
+            }
+            .getOrNull() ?: return
+        startFlash(
+            device = device,
+            assets = assets,
+            eraseMode = project.erase,
+            baudRate = baudRate
+        )
+    }
+
+    suspend fun startFlash(
+        device: UsbSerialDevice,
+        assets: DownloadedFirmwareAssets,
+        eraseMode: String,
+        baudRate: Int
+    ) {
         transitionMutex.withLock {
             desiredOwner = SessionOwner.Flash
             stopSession()
@@ -136,19 +164,6 @@ class MonitorSessionRuntime(
                 errorMessage = null,
                 tunnelDiagnostics = TunnelDiagnostics()
             )
-            val assets = runCatching { firmwareArtifactSource.download(baseUrl, project) }
-                .onFailure { error ->
-                    desiredOwner = SessionOwner.None
-                    state = state.copy(
-                        connectionState = MonitorConnectionState.Error,
-                        owner = SessionOwner.None,
-                        canSendMonitorInput = false,
-                        lastMonitorSendError = null,
-                        flashProgress = null,
-                        errorMessage = error.message ?: "Artifact download failed"
-                    )
-                }
-                .getOrNull() ?: return
 
             val connection = openAuthorizedConnection(device, 115200) ?: return
             activeConnection = connection
@@ -161,7 +176,7 @@ class MonitorSessionRuntime(
                 errorMessage = null
             )
             sessionJob = runtimeScope.launch {
-                runFlashSession(connection, assets, project.erase, baudRate)
+                runFlashSession(connection, assets, eraseMode, baudRate)
             }
         }
     }

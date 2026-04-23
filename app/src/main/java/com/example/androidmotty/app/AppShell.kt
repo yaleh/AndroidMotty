@@ -1,5 +1,6 @@
 package com.example.androidmotty.app
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +24,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,7 +50,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.os.Environment
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -55,7 +59,6 @@ import com.example.androidmotty.data.api.FileBinaryAssetCache
 import com.example.androidmotty.data.api.FirmwareArtifactDownloader
 import com.example.androidmotty.data.api.OkHttpTunnelClient
 import com.example.androidmotty.data.api.HttpMottyApi
-import com.example.androidmotty.data.api.FileProjectPackageStore
 import com.example.androidmotty.data.api.HttpProjectPackageApi
 import com.example.androidmotty.data.api.ProjectPackageDownloader
 import com.example.androidmotty.data.api.ProjectPackageDownloadException
@@ -83,6 +86,20 @@ import okhttp3.OkHttpClient
 import kotlinx.coroutines.launch
 
 object AppShell {
+    data class PackageDownloadRequest(
+        val project: ProjectSummary,
+        val suggestedFilename: String
+    )
+
+    sealed interface PackageDocumentSelection {
+        data object Cancelled : PackageDocumentSelection
+
+        data class Selected(
+            val request: PackageDownloadRequest,
+            val destinationUri: Uri
+        ) : PackageDocumentSelection
+    }
+
     fun startDestination(baseUrl: String?, debugLaunchRequest: DebugLaunchRequest = DebugLaunchRequest()): String {
         debugLaunchRequest.route?.let { return it }
         return AppDestination.Monitor.route
@@ -104,18 +121,72 @@ object AppShell {
         return "default"
     }
 
-    fun resolveFlashSelectedProjectId(
-        currentSelectedProjectId: String?,
+    fun createPackageDownloadRequest(project: ProjectSummary?): PackageDownloadRequest? {
+        project ?: return null
+        val filename = project.packageInfo.filename.ifBlank { "${project.id}-firmware.zip" }
+        return PackageDownloadRequest(
+            project = project,
+            suggestedFilename = filename
+        )
+    }
+
+    fun resolvePackageDownloadDocumentSelection(
+        request: PackageDownloadRequest,
+        destinationUri: Uri?
+    ): PackageDocumentSelection {
+        return if (destinationUri == null) {
+            PackageDocumentSelection.Cancelled
+        } else {
+            PackageDocumentSelection.Selected(
+                request = request,
+                destinationUri = destinationUri
+            )
+        }
+    }
+
+    fun packageDownloadSuccessState(savedDisplayName: String): PackageDownloadUiState {
+        return PackageDownloadUiState(statusMessage = "Saved package as $savedDisplayName")
+    }
+
+    fun packageDownloadCancelledState(): PackageDownloadUiState = PackageDownloadUiState()
+
+    fun resolveFlashSelection(
+        currentSelection: FlashProjectSelection?,
         projects: List<ProjectSummary>,
         reviewState: ScreenReviewState
-    ): String? {
+    ): FlashProjectSelection? {
+        if (currentSelection is FlashProjectSelection.Local && reviewState != ScreenReviewState.Prototype) {
+            return currentSelection
+        }
         if (projects.isEmpty()) return null
         if (reviewState == ScreenReviewState.Prototype) {
-            return projects.first().id
+            return FlashProjectSelection.Remote(projects.first().id)
         }
-        return currentSelectedProjectId
-            ?.takeIf { selectedId -> projects.any { it.id == selectedId } }
+        val remoteSelection = currentSelection as? FlashProjectSelection.Remote
+        val selectedId = remoteSelection?.projectId
+            ?.takeIf { projectId -> projects.any { it.id == projectId } }
             ?: projects.first().id
+        return FlashProjectSelection.Remote(selectedId)
+    }
+
+    suspend fun resolveLocalPackageImportResult(
+        currentSelection: FlashProjectSelection?,
+        pickedUri: Uri?,
+        importer: LocalFlashPackageImporter
+    ): FlashProjectSelection? {
+        if (pickedUri == null) return currentSelection
+        return runCatching {
+            FlashProjectSelection.Local(
+                LocalFlashPackageUiState.Ready(importer.import(pickedUri))
+            )
+        }.getOrElse { error ->
+            FlashProjectSelection.Local(
+                LocalFlashPackageUiState.Invalid(
+                    packageName = pickedUri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':'),
+                    message = error.message ?: "Local package import failed"
+                )
+            )
+        }
     }
 }
 
@@ -153,11 +224,17 @@ fun AppShell(
     }
     val projectPackageDownloader = remember {
         ProjectPackageDownloader(
-            api = HttpProjectPackageApi(httpClient),
-            store = FileProjectPackageStore(
-                context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.resolve("motty-packages")
-                    ?: context.filesDir.resolve("motty-packages")
-            )
+            api = HttpProjectPackageApi(httpClient)
+        )
+    }
+    val projectPackageDocumentWriter = remember {
+        AndroidProjectPackageDocumentWriter(context.contentResolver)
+    }
+    val localFlashPackageImporter = remember {
+        AndroidLocalFlashPackageImporter(
+            contentResolver = context.contentResolver,
+            importRootDir = context.cacheDir.resolve("local-flash-packages"),
+            parser = LocalFlashPackageParser()
         )
     }
     val flashProgrammer = remember { Bl61xFlashProgrammer() }
@@ -459,10 +536,75 @@ fun AppShell(
             val selectedFlashDeviceId = remember(flashState.availableDevices) {
                 mutableStateOf(flashState.availableDevices.firstOrNull()?.deviceId)
             }
-            val selectedFlashProjectId = remember { mutableStateOf<String?>(null) }
+            val flashSelection = remember { mutableStateOf<FlashProjectSelection?>(null) }
+            val selectedFlashProjectId = (flashSelection.value as? FlashProjectSelection.Remote)?.projectId
+            val selectedLocalPackage = (flashSelection.value as? FlashProjectSelection.Local)?.packageState
+            var packageDownloadState by remember(currentBaseUrl.value, selectedFlashProjectId, selectedLocalPackage) {
+                mutableStateOf(PackageDownloadUiState())
+            }
+            val showFlashSourcePicker = rememberSaveable { mutableStateOf(false) }
+            val localImportGeneration = remember { mutableStateOf(0) }
+            val pendingPackageDownload = remember { mutableStateOf<AppShell.PackageDownloadRequest?>(null) }
+            val localPackagePicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { pickedUri ->
+                val importRequestId = localImportGeneration.value
+                scope.launch {
+                    val currentSelection = flashSelection.value
+                    if (pickedUri != null) {
+                        flashSelection.value = FlashProjectSelection.Local(LocalFlashPackageUiState.Validating)
+                    }
+                    val resolved = AppShell.resolveLocalPackageImportResult(
+                        currentSelection = currentSelection,
+                        pickedUri = pickedUri,
+                        importer = localFlashPackageImporter
+                    )
+                    if (localImportGeneration.value == importRequestId) {
+                        flashSelection.value = resolved
+                    }
+                }
+            }
+            val packageSaveLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("application/zip")
+            ) { destinationUri ->
+                val request = pendingPackageDownload.value ?: return@rememberLauncherForActivityResult
+                pendingPackageDownload.value = null
+                when (val selection = AppShell.resolvePackageDownloadDocumentSelection(request, destinationUri)) {
+                    AppShell.PackageDocumentSelection.Cancelled -> {
+                        packageDownloadState = AppShell.packageDownloadCancelledState()
+                    }
+                    is AppShell.PackageDocumentSelection.Selected -> {
+                        scope.launch {
+                            packageDownloadState = PackageDownloadUiState(isDownloading = true)
+                            packageDownloadState = runCatching {
+                                val downloaded = projectPackageDownloader.download(
+                                    baseUrl = currentBaseUrl.value.orEmpty(),
+                                    project = selection.request.project
+                                )
+                                val saved = projectPackageDocumentWriter.write(
+                                    destinationUri = selection.destinationUri,
+                                    filename = downloaded.filename,
+                                    bytes = downloaded.bytes
+                                )
+                                AppShell.packageDownloadSuccessState(saved.displayName)
+                            }.getOrElse { error ->
+                                val message = when (error) {
+                                    is ProjectPackageDownloadException.Unavailable -> {
+                                        selection.request.project.packageInfo.reason.ifBlank {
+                                            error.message ?: "Package unavailable"
+                                        }
+                                    }
+                                    else -> error.message ?: "Package save failed"
+                                }
+                                PackageDownloadUiState(errorMessage = message)
+                            }
+                        }
+                    }
+                }
+            }
             LaunchedEffect(flashProjectState.projects, debugLaunchRequest.flashReviewState) {
-                selectedFlashProjectId.value = AppShell.resolveFlashSelectedProjectId(
-                    currentSelectedProjectId = selectedFlashProjectId.value,
+                flashSelection.value = AppShell.resolveFlashSelection(
+                    currentSelection = flashSelection.value,
                     projects = flashProjectState.projects,
                     reviewState = debugLaunchRequest.flashReviewState ?: ScreenReviewState.Runtime
                 )
@@ -470,12 +612,7 @@ fun AppShell(
             val selectedFlashDevice = flashState.availableDevices.firstOrNull {
                 it.deviceId == selectedFlashDeviceId.value
             }
-            val selectedFlashProject = flashProjectState.projects.firstOrNull {
-                it.id == selectedFlashProjectId.value
-            }
-            var packageDownloadState by remember(currentBaseUrl.value, selectedFlashProjectId.value) {
-                mutableStateOf(PackageDownloadUiState())
-            }
+            val selectedFlashProject = flashProjectState.projects.firstOrNull { it.id == selectedFlashProjectId }
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
                 sessionOwner = flashState.owner,
@@ -494,21 +631,35 @@ fun AppShell(
                     TaskPrimaryButton(
                         text = "Start flash",
                         enabled = selectedFlashDevice != null &&
-                            selectedFlashProject != null &&
-                            selectedFlashProject.isFlashReady &&
+                            (
+                                (selectedFlashProject != null && selectedFlashProject.isFlashReady) ||
+                                    selectedLocalPackage is LocalFlashPackageUiState.Ready
+                                ) &&
                             flashState.owner != SessionOwner.Tunnel,
                         modifier = Modifier.testTag("flash_primary_action")
                     ) {
                         if (debugLaunchRequest.flashReviewState != ScreenReviewState.Prototype) {
                             val device = selectedFlashDevice ?: return@TaskPrimaryButton
-                            val project = selectedFlashProject ?: return@TaskPrimaryButton
                             scope.launch {
-                                runtime.startFlash(
-                                    device = device,
-                                    baseUrl = currentBaseUrl.value.orEmpty(),
-                                    project = project,
-                                    baudRate = project.baudRate
-                                )
+                                when (val selection = selectedLocalPackage) {
+                                    is LocalFlashPackageUiState.Ready -> {
+                                        runtime.startFlash(
+                                            device = device,
+                                            assets = selection.flashPackage.assets,
+                                            eraseMode = selection.flashPackage.erase,
+                                            baudRate = selection.flashPackage.baudRate
+                                        )
+                                    }
+                                    else -> {
+                                        val project = selectedFlashProject ?: return@launch
+                                        runtime.startFlash(
+                                            device = device,
+                                            baseUrl = currentBaseUrl.value.orEmpty(),
+                                            project = project,
+                                            baudRate = project.baudRate
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -518,7 +669,7 @@ fun AppShell(
                     devices = flashState.availableDevices,
                     endpointLabel = currentBaseUrl.value.orEmpty(),
                     projectState = flashProjectState,
-                    selectedProjectId = selectedFlashProjectId.value,
+                    selection = flashSelection.value,
                     flashProgress = flashState.flashProgress,
                     errorMessage = flashState.errorMessage,
                     onEditEndpoint = {
@@ -545,26 +696,9 @@ fun AppShell(
                         if (debugLaunchRequest.flashReviewState != ScreenReviewState.Prototype) {
                             val project = selectedFlashProject
                             if (project != null) {
-                                scope.launch {
-                                    packageDownloadState = PackageDownloadUiState(isDownloading = true)
-                                    packageDownloadState = runCatching {
-                                        val downloaded = projectPackageDownloader.download(
-                                            baseUrl = currentBaseUrl.value.orEmpty(),
-                                            project = project
-                                        )
-                                        PackageDownloadUiState(
-                                            statusMessage = "Saved to ${downloaded.file.parentFile?.name}/${downloaded.filename}"
-                                        )
-                                    }.getOrElse { error ->
-                                        val message = when (error) {
-                                            is ProjectPackageDownloadException.Unavailable -> {
-                                                project.packageInfo.reason.ifBlank { error.message ?: "Package unavailable" }
-                                            }
-                                            else -> error.message ?: "Package download failed"
-                                        }
-                                        PackageDownloadUiState(errorMessage = message)
-                                    }
-                                }
+                                val request = AppShell.createPackageDownloadRequest(project) ?: return@FlashTaskPage
+                                pendingPackageDownload.value = request
+                                packageSaveLauncher.launch(request.suggestedFilename)
                             }
                         }
                     },
@@ -573,14 +707,92 @@ fun AppShell(
                     } else {
                         { runtime.cancelFlash() }
                     },
-                    onSelectProject = { selectedFlashProjectId.value = it.id },
+                    onSelectProject = {
+                        localImportGeneration.value += 1
+                        flashSelection.value = FlashProjectSelection.Remote(it.id)
+                    },
+                    onSelectLocalPackage = {
+                        localImportGeneration.value += 1
+                        localPackagePicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    },
+                    onOpenSourcePicker = { showFlashSourcePicker.value = true },
                     owner = flashState.owner,
                     connectionState = flashState.connectionState,
                     selectedDeviceId = selectedFlashDeviceId.value,
                     onSelectDevice = { selectedFlashDeviceId.value = it },
                     showPrimaryAction = false
                 )
+                if (showFlashSourcePicker.value) {
+                    FlashSourcePickerSheet(
+                        projects = flashProjectState.projects,
+                        selection = flashSelection.value,
+                        onDismiss = { showFlashSourcePicker.value = false },
+                        onSelectProject = {
+                            showFlashSourcePicker.value = false
+                            localImportGeneration.value += 1
+                            flashSelection.value = FlashProjectSelection.Remote(it.id)
+                        },
+                        onSelectLocalPackage = {
+                            showFlashSourcePicker.value = false
+                            localImportGeneration.value += 1
+                            localPackagePicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                        }
+                    )
+                }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FlashSourcePickerSheet(
+    projects: List<ProjectSummary>,
+    selection: FlashProjectSelection?,
+    onDismiss: () -> Unit,
+    onSelectProject: (ProjectSummary) -> Unit,
+    onSelectLocalPackage: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .testTag("flash_source_picker_sheet"),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Select package source",
+                style = MaterialTheme.typography.titleMedium
+            )
+            projects.forEach { project ->
+                SelectableDeviceCard(
+                    title = project.name,
+                    supporting = "Chip ${project.chip}  Artifacts ${project.firmwareCount}",
+                    selected = (selection as? FlashProjectSelection.Remote)?.projectId == project.id,
+                    actionLabel = if ((selection as? FlashProjectSelection.Remote)?.projectId == project.id) {
+                        "Selected"
+                    } else {
+                        "Select project"
+                    },
+                    onClick = { onSelectProject(project) }
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+            SelectableDeviceCard(
+                title = "Local package...",
+                supporting = "Use a standard MOTTY firmware package zip",
+                selected = selection is FlashProjectSelection.Local,
+                actionLabel = if (selection is FlashProjectSelection.Local) {
+                    "Selected"
+                } else {
+                    "Choose file"
+                },
+                onClick = onSelectLocalPackage
+            )
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

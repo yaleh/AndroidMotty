@@ -395,6 +395,50 @@ class MonitorSessionRuntimeTest {
     }
 
     @Test
+    fun `start flash with local assets bypasses firmware artifact source`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "BL616 Flash Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val connection = FakeSerialConnection()
+        val artifactSource = FakeFirmwareArtifactSource()
+        val programmer = FakeFlashProgrammer()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            firmwareArtifactSource = artifactSource,
+            flashProgrammer = programmer,
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+        val localAssets = DownloadedFirmwareAssets(
+            projectId = "local",
+            chip = "bl616",
+            segments = listOf(FirmwareSegmentAsset("Application", 0x010000, byteArrayOf(0x21, 0x22))),
+            flashPara = byteArrayOf(0x55)
+        )
+
+        runtime.startFlash(
+            device = device,
+            assets = localAssets,
+            eraseMode = "segment",
+            baudRate = 115_200
+        )
+        advanceUntilIdle()
+
+        assertEquals(0, artifactSource.downloadCalls)
+        assertEquals(localAssets, programmer.lastAssets)
+        assertTrue(runtime.state.logs.any { it.contains("flash ok") })
+    }
+
+    @Test
     fun `cancel flash aborts programmer and returns to disconnected`() = runTest {
         val device = UsbSerialDevice(
             deviceId = "usb-1",
@@ -518,7 +562,11 @@ private class FakeTunnelConnection : TunnelConnection {
 }
 
 private class FakeFirmwareArtifactSource : FirmwareArtifactSource {
+    var downloadCalls = 0
+        private set
+
     override suspend fun download(baseUrl: String, project: ProjectSummary): DownloadedFirmwareAssets {
+        downloadCalls += 1
         return DownloadedFirmwareAssets(
             projectId = project.id,
             chip = project.chip,
@@ -533,6 +581,8 @@ private class FakeFlashProgrammer(
 ) : FlashProgrammer {
     var aborted = false
         private set
+    var lastAssets: DownloadedFirmwareAssets? = null
+        private set
 
     override suspend fun flash(
         connection: SerialConnection,
@@ -541,6 +591,7 @@ private class FakeFlashProgrammer(
         baudRate: Int,
         emit: (FlashEvent) -> Unit
     ): FlashResult {
+        lastAssets = assets
         emit(FlashEvent.Log("flash ok"))
         emit(FlashEvent.Progress("write", 100))
         if (blockCompletion) {

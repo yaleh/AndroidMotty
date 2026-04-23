@@ -82,7 +82,7 @@ class FlashTaskPageTest {
                     selectedProjectId = "webesp",
                     flashProgress = FlashProgress(phase = "write", percent = 62, detail = "0x2300"),
                     errorMessage = null,
-                    packageDownloadState = PackageDownloadUiState(statusMessage = "Saved to Downloads/webesp-firmware.zip"),
+                    packageDownloadState = PackageDownloadUiState(statusMessage = "Saved package as webesp-firmware.zip"),
                     lockedMessage = null,
                     onRefresh = {},
                     onStartFlash = {},
@@ -110,7 +110,7 @@ class FlashTaskPageTest {
         )
         composeRule.onNodeWithText("Package: webesp-firmware.zip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Download package").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Saved to Downloads/webesp-firmware.zip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Saved package as webesp-firmware.zip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Boot2").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("firmware_image.bin").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("0x000000").performScrollTo().assertIsDisplayed()
@@ -302,7 +302,8 @@ class FlashTaskPageTest {
     }
 
     @Test
-    fun flashPageLetsUserReopenProjectSelectorAfterSelection() {
+    fun flashPageOpensRouteOwnedSourcePickerWhenSelectorIsTapped() {
+        var openPickerCount = 0
         composeRule.setContent {
             AndroidMottyTheme {
                 FlashTaskPage(
@@ -329,6 +330,7 @@ class FlashTaskPageTest {
                     onDownloadPackage = {},
                     onCancelFlash = {},
                     onSelectProject = {},
+                    onOpenSourcePicker = { openPickerCount += 1 },
                     owner = SessionOwner.None,
                     connectionState = MonitorConnectionState.Idle
                 )
@@ -336,8 +338,75 @@ class FlashTaskPageTest {
         }
 
         composeRule.onNodeWithTag("flash_project_selector_field").performClick()
-        composeRule.onNodeWithText("demo-board").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Select project").performScrollTo().assertIsDisplayed()
+        assertTrue(openPickerCount == 1)
+        assertTrue(composeRule.onAllNodesWithText("demo-board").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Local package...").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun flashPageShowsLocalPackageSelectionAsProjectReplacement() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "https://api.motty.local:8443",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(
+                            testProject(),
+                            testProject(id = "demo", name = "demo-board", filename = "demo-board-firmware.zip")
+                        )
+                    ),
+                    selection = FlashProjectSelection.Local(
+                        LocalFlashPackageUiState.Ready(
+                            flashPackage = LocalFlashPackage(
+                                packageName = "webesp-firmware.zip",
+                                projectName = "webesp",
+                                chip = "bl616",
+                                erase = "segment",
+                                baudRate = 2_000_000,
+                                firmware = listOf(
+                                    ProjectFirmwareSummary(
+                                        name = "Application",
+                                        file = "webesp_bl616.bin",
+                                        addr = "0x010000"
+                                    )
+                                ),
+                                assets = com.example.androidmotty.data.api.DownloadedFirmwareAssets(
+                                    projectId = "webesp",
+                                    chip = "bl616",
+                                    segments = emptyList(),
+                                    flashPara = byteArrayOf(0x11)
+                                )
+                            )
+                        )
+                    ),
+                    flashProgress = null,
+                    errorMessage = null,
+                    packageDownloadState = PackageDownloadUiState(),
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onStartFlash = {},
+                    onDownloadPackage = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    onSelectLocalPackage = {},
+                    onOpenSourcePicker = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle,
+                    selectedDeviceId = "usb0"
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Local: webesp-firmware.zip").assertIsDisplayed()
+        composeRule.onNodeWithText("Local package: webesp-firmware.zip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Project: webesp").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Chip: bl616    Baud: 2000000").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Application").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("webesp_bl616.bin").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("flash_primary_action").performScrollTo().assertIsEnabled()
+        assertTrue(composeRule.onAllNodesWithText("Download package").fetchSemanticsNodes().isEmpty())
     }
 }
 

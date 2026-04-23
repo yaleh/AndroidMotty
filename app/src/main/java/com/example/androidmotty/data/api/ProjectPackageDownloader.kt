@@ -5,12 +5,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
-import java.io.File
 
 data class DownloadedProjectPackage(
     val projectId: String,
     val filename: String,
-    val file: File
+    val bytes: ByteArray
 )
 
 sealed class ProjectPackageDownloadException(message: String) : Exception(message) {
@@ -46,25 +45,8 @@ class HttpProjectPackageApi(
     }
 }
 
-interface ProjectPackageStore {
-    suspend fun write(filename: String, bytes: ByteArray): File
-}
-
-class FileProjectPackageStore(
-    private val rootDir: File
-) : ProjectPackageStore {
-    override suspend fun write(filename: String, bytes: ByteArray): File = withContext(Dispatchers.IO) {
-        rootDir.mkdirs()
-        val file = rootDir.resolve(filename)
-        file.parentFile?.mkdirs()
-        file.writeBytes(bytes)
-        file
-    }
-}
-
 class ProjectPackageDownloader(
-    private val api: ProjectPackageApi,
-    private val store: ProjectPackageStore
+    private val api: ProjectPackageApi
 ) {
     suspend fun download(baseUrl: String, project: ProjectSummary): DownloadedProjectPackage {
         if (!project.packageInfo.available) {
@@ -73,11 +55,10 @@ class ProjectPackageDownloader(
 
         val filename = project.packageInfo.filename.ifBlank { "${project.id}-firmware.zip" }
         val bytes = api.downloadPackage(baseUrl, project.id)
-        val file = store.write(filename, bytes)
         return DownloadedProjectPackage(
             projectId = project.id,
             filename = filename,
-            file = file
+            bytes = bytes
         )
     }
 }

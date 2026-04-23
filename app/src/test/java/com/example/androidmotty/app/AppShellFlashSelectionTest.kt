@@ -7,48 +7,48 @@ import org.junit.Test
 
 class AppShellFlashSelectionTest {
     @Test
-    fun `resolveFlashSelectedProjectId defaults to first project in runtime when nothing selected`() {
+    fun `resolveFlashSelection defaults to first remote project in runtime when nothing selected`() {
         val projects = listOf(testProject(id = "webesp"), testProject(id = "demo"))
 
-        val selected = AppShell.resolveFlashSelectedProjectId(
-            currentSelectedProjectId = null,
+        val selected = AppShell.resolveFlashSelection(
+            currentSelection = null,
             projects = projects,
             reviewState = ScreenReviewState.Runtime
         )
 
-        assertEquals("webesp", selected)
+        assertEquals(FlashProjectSelection.Remote("webesp"), selected)
     }
 
     @Test
-    fun `resolveFlashSelectedProjectId preserves valid selection during runtime refresh`() {
+    fun `resolveFlashSelection preserves valid remote selection during runtime refresh`() {
         val projects = listOf(testProject(id = "webesp"), testProject(id = "demo"))
 
-        val selected = AppShell.resolveFlashSelectedProjectId(
-            currentSelectedProjectId = "demo",
+        val selected = AppShell.resolveFlashSelection(
+            currentSelection = FlashProjectSelection.Remote("demo"),
             projects = projects,
             reviewState = ScreenReviewState.Runtime
         )
 
-        assertEquals("demo", selected)
+        assertEquals(FlashProjectSelection.Remote("demo"), selected)
     }
 
     @Test
-    fun `resolveFlashSelectedProjectId falls back to first project when previous selection disappears`() {
+    fun `resolveFlashSelection falls back to first remote project when previous remote selection disappears`() {
         val projects = listOf(testProject(id = "webesp"), testProject(id = "demo"))
 
-        val selected = AppShell.resolveFlashSelectedProjectId(
-            currentSelectedProjectId = "missing",
+        val selected = AppShell.resolveFlashSelection(
+            currentSelection = FlashProjectSelection.Remote("missing"),
             projects = projects,
             reviewState = ScreenReviewState.Runtime
         )
 
-        assertEquals("webesp", selected)
+        assertEquals(FlashProjectSelection.Remote("webesp"), selected)
     }
 
     @Test
-    fun `resolveFlashSelectedProjectId returns null when no projects exist`() {
-        val selected = AppShell.resolveFlashSelectedProjectId(
-            currentSelectedProjectId = "webesp",
+    fun `resolveFlashSelection returns null when no projects exist and there is no local selection`() {
+        val selected = AppShell.resolveFlashSelection(
+            currentSelection = FlashProjectSelection.Remote("webesp"),
             projects = emptyList(),
             reviewState = ScreenReviewState.Runtime
         )
@@ -57,16 +57,47 @@ class AppShellFlashSelectionTest {
     }
 
     @Test
-    fun `resolveFlashSelectedProjectId remains deterministic for prototype review`() {
+    fun `resolveFlashSelection remains deterministic for prototype review`() {
         val projects = listOf(testProject(id = "webesp"), testProject(id = "demo"))
 
-        val selected = AppShell.resolveFlashSelectedProjectId(
-            currentSelectedProjectId = "demo",
+        val selected = AppShell.resolveFlashSelection(
+            currentSelection = FlashProjectSelection.Remote("demo"),
             projects = projects,
             reviewState = ScreenReviewState.Prototype
         )
 
-        assertEquals("webesp", selected)
+        assertEquals(FlashProjectSelection.Remote("webesp"), selected)
+    }
+
+    @Test
+    fun `resolveFlashSelection preserves local selection during runtime refresh`() {
+        val projects = listOf(testProject(id = "webesp"), testProject(id = "demo"))
+        val local = FlashProjectSelection.Local(
+            LocalFlashPackageUiState.Ready(testLocalFlashPackage())
+        )
+
+        val selected = AppShell.resolveFlashSelection(
+            currentSelection = local,
+            projects = projects,
+            reviewState = ScreenReviewState.Runtime
+        )
+
+        assertEquals(local, selected)
+    }
+
+    @Test
+    fun `resolveFlashSelection preserves local selection even when no remote projects exist`() {
+        val local = FlashProjectSelection.Local(
+            LocalFlashPackageUiState.Ready(testLocalFlashPackage())
+        )
+
+        val selected = AppShell.resolveFlashSelection(
+            currentSelection = local,
+            projects = emptyList(),
+            reviewState = ScreenReviewState.Runtime
+        )
+
+        assertEquals(local, selected)
     }
 }
 
@@ -85,5 +116,22 @@ private fun testProject(id: String): ProjectSummary {
         isFlashReady = true,
         firmware = emptyList(),
         firmwareCount = 0
+    )
+}
+
+private fun testLocalFlashPackage(): LocalFlashPackage {
+    return LocalFlashPackage(
+        packageName = "webesp-firmware.zip",
+        projectName = "webesp",
+        chip = "bl616",
+        erase = "segment",
+        baudRate = 2_000_000,
+        firmware = emptyList(),
+        assets = com.example.androidmotty.data.api.DownloadedFirmwareAssets(
+            projectId = "webesp",
+            chip = "bl616",
+            segments = emptyList(),
+            flashPara = byteArrayOf(0x11)
+        )
     )
 }

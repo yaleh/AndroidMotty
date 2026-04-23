@@ -194,10 +194,10 @@ internal fun FlashTaskPage(
         value = presenter.load(baseUrl)
     }
     var selectedDeviceId by rememberSaveable { mutableStateOf<String?>(devices.firstOrNull()?.deviceId) }
-    var selectedProjectId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selection by remember { mutableStateOf<FlashProjectSelection?>(null) }
     LaunchedEffect(projectState.projects) {
-        selectedProjectId = AppShell.resolveFlashSelectedProjectId(
-            currentSelectedProjectId = selectedProjectId,
+        selection = AppShell.resolveFlashSelection(
+            currentSelection = selection,
             projects = projectState.projects,
             reviewState = ScreenReviewState.Runtime
         )
@@ -207,7 +207,7 @@ internal fun FlashTaskPage(
         devices = devices,
         endpointLabel = baseUrl,
         projectState = projectState,
-        selectedProjectId = selectedProjectId,
+        selection = selection,
         flashProgress = flashProgress,
         errorMessage = errorMessage,
         onEditEndpoint = onEditEndpoint,
@@ -219,13 +219,15 @@ internal fun FlashTaskPage(
         },
         onStartFlash = {
             val device = devices.firstOrNull { it.deviceId == selectedDeviceId } ?: return@FlashTaskPage
-            val project = projectState.projects.firstOrNull { it.id == selectedProjectId } ?: return@FlashTaskPage
+            val projectId = (selection as? FlashProjectSelection.Remote)?.projectId ?: return@FlashTaskPage
+            val project = projectState.projects.firstOrNull { it.id == projectId } ?: return@FlashTaskPage
             scope.launch {
                 runtime.startFlash(device, baseUrl, project, baudRate = project.baudRate)
             }
         },
         onCancelFlash = { runtime.cancelFlash() },
-        onSelectProject = { selectedProjectId = it.id },
+        onSelectProject = { selection = FlashProjectSelection.Remote(it.id) },
+        onSelectLocalPackage = {},
         owner = owner,
         connectionState = connectionState,
         selectedDeviceId = selectedDeviceId,
@@ -250,15 +252,79 @@ internal fun FlashTaskPage(
     onDownloadPackage: () -> Unit = {},
     onCancelFlash: () -> Unit,
     onSelectProject: (ProjectSummary) -> Unit,
+    onOpenSourcePicker: () -> Unit = {},
     owner: SessionOwner = SessionOwner.None,
     connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
     selectedDeviceId: String? = null,
     onSelectDevice: (String) -> Unit = {},
     showPrimaryAction: Boolean = true
 ) {
-    val selectedProject = projectState.projects.firstOrNull { it.id == selectedProjectId }
+    FlashTaskPage(
+        devices = devices,
+        endpointLabel = endpointLabel,
+        projectState = projectState,
+        selection = selectedProjectId?.let(FlashProjectSelection::Remote),
+        flashProgress = flashProgress,
+        errorMessage = errorMessage,
+        onEditEndpoint = onEditEndpoint,
+        packageDownloadState = packageDownloadState,
+        lockedMessage = lockedMessage,
+        onRefresh = onRefresh,
+        onStartFlash = onStartFlash,
+        onDownloadPackage = onDownloadPackage,
+        onCancelFlash = onCancelFlash,
+        onSelectProject = onSelectProject,
+        onSelectLocalPackage = {},
+        onOpenSourcePicker = onOpenSourcePicker,
+        owner = owner,
+        connectionState = connectionState,
+        selectedDeviceId = selectedDeviceId,
+        onSelectDevice = onSelectDevice,
+        showPrimaryAction = showPrimaryAction
+    )
+}
+
+@Composable
+internal fun FlashTaskPage(
+    devices: List<UsbSerialDevice>,
+    endpointLabel: String,
+    projectState: ProjectListUiState,
+    selection: FlashProjectSelection?,
+    flashProgress: FlashProgress?,
+    errorMessage: String?,
+    onEditEndpoint: () -> Unit = {},
+    packageDownloadState: PackageDownloadUiState = PackageDownloadUiState(),
+    lockedMessage: String?,
+    onRefresh: () -> Unit,
+    onStartFlash: () -> Unit,
+    onDownloadPackage: () -> Unit = {},
+    onCancelFlash: () -> Unit,
+    onSelectProject: (ProjectSummary) -> Unit,
+    onSelectLocalPackage: () -> Unit,
+    onOpenSourcePicker: () -> Unit = {},
+    owner: SessionOwner = SessionOwner.None,
+    connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
+    selectedDeviceId: String? = null,
+    onSelectDevice: (String) -> Unit = {},
+    showPrimaryAction: Boolean = true
+) {
+    val selectedProject = projectState.projects.firstOrNull {
+        it.id == (selection as? FlashProjectSelection.Remote)?.projectId
+    }
+    val localPackageState = (selection as? FlashProjectSelection.Local)?.packageState
     val selectedDevice = devices.firstOrNull { it.deviceId == selectedDeviceId }
     val canCancel = owner == SessionOwner.Flash || connectionState == MonitorConnectionState.Flashing
+    val baudLabel = when {
+        selectedProject != null -> selectedProject.baudRate.toString()
+        localPackageState is LocalFlashPackageUiState.Ready -> "2000000"
+        else -> "2000000"
+    }
+    val canStartFlash = selectedDevice != null &&
+        owner != SessionOwner.Tunnel &&
+        (
+            selectedProject?.isFlashReady == true ||
+                localPackageState is LocalFlashPackageUiState.Ready
+            )
 
     TaskPageFrame(
         title = "Flash",
@@ -269,7 +335,7 @@ internal fun FlashTaskPage(
             devices = devices,
             selectedDevice = selectedDevice,
             selectedDeviceId = selectedDeviceId,
-            baudLabel = selectedProject?.baudRate?.toString() ?: "2000000",
+            baudLabel = baudLabel,
             permissionGranted = devices.any { it.hasPermission },
             emptyText = lockedMessage ?: "No serial target detected.",
             onSelectDevice = onSelectDevice,
@@ -282,11 +348,13 @@ internal fun FlashTaskPage(
         )
         FlashProjectPanel(
             projectState = projectState,
+            selection = selection,
             selectedProject = selectedProject,
+            localPackageState = localPackageState,
             flashProgress = flashProgress,
             errorMessage = errorMessage,
             packageDownloadState = packageDownloadState,
-            onSelectProject = onSelectProject,
+            onOpenSourcePicker = onOpenSourcePicker,
             onDownloadPackage = onDownloadPackage,
             canCancel = canCancel,
             onCancelFlash = onCancelFlash,
@@ -295,9 +363,7 @@ internal fun FlashTaskPage(
         if (showPrimaryAction) {
             TaskPrimaryButton(
                 text = "Start flash",
-                enabled = selectedDevice != null &&
-                    selectedProject?.isFlashReady == true &&
-                    owner != SessionOwner.Tunnel,
+                enabled = canStartFlash,
                 modifier = Modifier.testTag("flash_primary_action"),
                 onClick = onStartFlash
             )
@@ -553,22 +619,18 @@ private fun TunnelStatusPanel(
 @Composable
 private fun FlashProjectPanel(
     projectState: ProjectListUiState,
+    selection: FlashProjectSelection?,
     selectedProject: ProjectSummary?,
+    localPackageState: LocalFlashPackageUiState?,
     flashProgress: FlashProgress?,
     errorMessage: String?,
     packageDownloadState: PackageDownloadUiState,
-    onSelectProject: (ProjectSummary) -> Unit,
+    onOpenSourcePicker: () -> Unit,
     onDownloadPackage: () -> Unit,
     canCancel: Boolean,
     onCancelFlash: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var projectSelectorExpanded by rememberSaveable(
-        selectedProject?.id,
-        projectState.projects.map { it.id }.toTypedArray()
-    ) {
-        mutableStateOf(false)
-    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -590,15 +652,21 @@ private fun FlashProjectPanel(
                     modifier = Modifier.size(24.dp)
                 )
                 CompactPanelField(
-                    text = selectedProject?.name ?: if (projectState.projects.isEmpty()) "No project available" else "Select project",
+                    text = when {
+                        selectedProject != null -> selectedProject.name
+                        localPackageState is LocalFlashPackageUiState.Ready -> {
+                            "Local: ${localPackageState.flashPackage.packageName}"
+                        }
+                        localPackageState is LocalFlashPackageUiState.Picking -> "Selecting local package..."
+                        localPackageState is LocalFlashPackageUiState.Validating -> "Validating local package..."
+                        localPackageState is LocalFlashPackageUiState.Invalid -> "Local package invalid"
+                        projectState.projects.isEmpty() -> "No project available"
+                        else -> "Select project"
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("flash_project_selector_field"),
-                    onClick = {
-                        if (projectState.projects.isNotEmpty()) {
-                            projectSelectorExpanded = !projectSelectorExpanded
-                        }
-                    }
+                    onClick = onOpenSourcePicker
                 )
                 IconButton(onClick = onCancelFlash, enabled = canCancel) {
                     Icon(
@@ -615,6 +683,45 @@ private fun FlashProjectPanel(
                     Text(
                         projectState.errorMessage.orEmpty(),
                         color = MaterialTheme.colorScheme.error
+                    )
+                }
+                localPackageState is LocalFlashPackageUiState.Ready -> {
+                    val flashPackage = localPackageState.flashPackage
+                    FlashProgressPanel(
+                        flashProgress = flashProgress,
+                        errorMessage = errorMessage,
+                        modifier = Modifier.testTag("flash_progress_panel")
+                    )
+                    Text(
+                        "Artifacts: ${flashPackage.firmware.size}    Erase: ${flashPackage.erase}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    StatusLine(text = "Local package: ${flashPackage.packageName}")
+                    StatusLine(text = "Project: ${flashPackage.projectName}")
+                    StatusLine(text = "Chip: ${flashPackage.chip}    Baud: ${flashPackage.baudRate}")
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        flashPackage.firmware.forEach { artifact ->
+                            FirmwareArtifactLine(
+                                label = artifact.name,
+                                file = artifact.file,
+                                addr = artifact.addr
+                            )
+                        }
+                    }
+                }
+                localPackageState is LocalFlashPackageUiState.Picking -> {
+                    Text("Waiting for local package selection...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                localPackageState is LocalFlashPackageUiState.Validating -> {
+                    Text("Validating local package...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                localPackageState is LocalFlashPackageUiState.Invalid -> {
+                    Text(
+                        text = localPackageState.message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
                 selectedProject == null -> {
@@ -679,27 +786,6 @@ private fun FlashProjectPanel(
                                 addr = artifact.addr
                             )
                         }
-                    }
-                }
-            }
-            if (projectState.projects.isNotEmpty() && (projectSelectorExpanded || selectedProject == null)) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    projectState.projects.forEach { project ->
-                        SelectableDeviceCard(
-                            title = project.name,
-                            supporting = "Chip ${project.chip}  Artifacts ${project.firmwareCount}",
-                            selected = selectedProject?.id == project.id,
-                            actionLabel = if (selectedProject?.id == project.id) {
-                                "Selected"
-                            } else {
-                                "Select project"
-                            },
-                            onClick = {
-                                onSelectProject(project)
-                                projectSelectorExpanded = false
-                            }
-                        )
                     }
                 }
             }

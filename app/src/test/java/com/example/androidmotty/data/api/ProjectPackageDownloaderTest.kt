@@ -71,31 +71,25 @@ class ProjectPackageDownloaderTest {
     }
 
     @Test
-    fun `downloader preserves package filename and stores bytes outside firmware cache`() = runTest {
-        val root = createTempDir(prefix = "project-packages-")
-        try {
-            val downloader = ProjectPackageDownloader(
-                api = object : ProjectPackageApi {
-                    override suspend fun downloadPackage(baseUrl: String, projectId: String): ByteArray {
-                        assertEquals("http://transformer.jx.lrfz.com:8765", baseUrl)
-                        assertEquals("webesp", projectId)
-                        return byteArrayOf(0x50, 0x4B, 0x03, 0x04)
-                    }
-                },
-                store = FileProjectPackageStore(root)
-            )
+    fun `downloader preserves package filename and returns bytes without filesystem write assumptions`() = runTest {
+        val downloader = ProjectPackageDownloader(
+            api = object : ProjectPackageApi {
+                override suspend fun downloadPackage(baseUrl: String, projectId: String): ByteArray {
+                    assertEquals("http://transformer.jx.lrfz.com:8765", baseUrl)
+                    assertEquals("webesp", projectId)
+                    return byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+                }
+            }
+        )
 
-            val downloaded = downloader.download(
-                "http://transformer.jx.lrfz.com:8765",
-                project = flashableProject()
-            )
+        val downloaded = downloader.download(
+            "http://transformer.jx.lrfz.com:8765",
+            project = flashableProject()
+        )
 
-            assertEquals("webesp-firmware.zip", downloaded.filename)
-            assertEquals(root.resolve("webesp-firmware.zip").absolutePath, downloaded.file.absolutePath)
-            assertArrayEquals(byteArrayOf(0x50, 0x4B, 0x03, 0x04), downloaded.file.readBytes())
-        } finally {
-            root.deleteRecursively()
-        }
+        assertEquals("webesp", downloaded.projectId)
+        assertEquals("webesp-firmware.zip", downloaded.filename)
+        assertArrayEquals(byteArrayOf(0x50, 0x4B, 0x03, 0x04), downloaded.bytes)
     }
 
     @Test
@@ -105,8 +99,7 @@ class ProjectPackageDownloaderTest {
                 override suspend fun downloadPackage(baseUrl: String, projectId: String): ByteArray {
                     throw IOException("network should not be hit")
                 }
-            },
-            store = InMemoryProjectPackageStore()
+            }
         )
 
         val failure = runCatching {
@@ -184,15 +177,6 @@ private class RecordingCallFactory(
             override fun timeout() = okio.Timeout.NONE
 
             override fun clone(): Call = newCall(request)
-        }
-    }
-}
-
-private class InMemoryProjectPackageStore : ProjectPackageStore {
-    override suspend fun write(filename: String, bytes: ByteArray): java.io.File {
-        return createTempFile(prefix = filename.substringBefore('.'), suffix = ".zip").apply {
-            writeBytes(bytes)
-            deleteOnExit()
         }
     }
 }
