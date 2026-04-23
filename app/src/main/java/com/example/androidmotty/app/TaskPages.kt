@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -194,6 +195,13 @@ internal fun FlashTaskPage(
     }
     var selectedDeviceId by rememberSaveable { mutableStateOf<String?>(devices.firstOrNull()?.deviceId) }
     var selectedProjectId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(projectState.projects) {
+        selectedProjectId = AppShell.resolveFlashSelectedProjectId(
+            currentSelectedProjectId = selectedProjectId,
+            projects = projectState.projects,
+            reviewState = ScreenReviewState.Runtime
+        )
+    }
 
     FlashTaskPage(
         devices = devices,
@@ -275,17 +283,14 @@ internal fun FlashTaskPage(
         FlashProjectPanel(
             projectState = projectState,
             selectedProject = selectedProject,
+            flashProgress = flashProgress,
+            errorMessage = errorMessage,
             packageDownloadState = packageDownloadState,
             onSelectProject = onSelectProject,
             onDownloadPackage = onDownloadPackage,
             canCancel = canCancel,
             onCancelFlash = onCancelFlash,
             modifier = Modifier.testTag("flash_project_panel")
-        )
-        FlashProgressPanel(
-            flashProgress = flashProgress,
-            errorMessage = errorMessage,
-            modifier = Modifier.testTag("flash_progress_panel")
         )
         if (showPrimaryAction) {
             TaskPrimaryButton(
@@ -453,7 +458,6 @@ private fun EndpointContextPanel(
     onEditEndpoint: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val compactEndpointLabel = EndpointPresentation.compactLabel(endpointLabel)
     val fullEndpointLabel = endpointLabel.trim()
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -482,14 +486,13 @@ private fun EndpointContextPanel(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                StatusLine(text = compactEndpointLabel)
-                if (fullEndpointLabel.isNotBlank() && fullEndpointLabel != compactEndpointLabel) {
-                    Text(
-                        text = fullEndpointLabel,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = fullEndpointLabel.ifBlank { "No endpoint configured" },
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             IconButton(onClick = onEditEndpoint) {
                 Icon(
@@ -551,6 +554,8 @@ private fun TunnelStatusPanel(
 private fun FlashProjectPanel(
     projectState: ProjectListUiState,
     selectedProject: ProjectSummary?,
+    flashProgress: FlashProgress?,
+    errorMessage: String?,
     packageDownloadState: PackageDownloadUiState,
     onSelectProject: (ProjectSummary) -> Unit,
     onDownloadPackage: () -> Unit,
@@ -585,7 +590,7 @@ private fun FlashProjectPanel(
                     modifier = Modifier.size(24.dp)
                 )
                 CompactPanelField(
-                    text = selectedProject?.name ?: projectState.projects.firstOrNull()?.name ?: "No project selected",
+                    text = selectedProject?.name ?: if (projectState.projects.isEmpty()) "No project available" else "Select project",
                     modifier = Modifier
                         .weight(1f)
                         .testTag("flash_project_selector_field"),
@@ -613,37 +618,37 @@ private fun FlashProjectPanel(
                     )
                 }
                 selectedProject == null -> {
-                    Text("No project selected", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (projectState.projects.isNotEmpty()) {
+                        Text("Select project", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 else -> {
-                    Text(
-                        if (selectedProject.isFlashReady) "FLASH READY" else "FLASH BLOCKED",
-                        color = if (selectedProject.isFlashReady) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.error
-                        },
-                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp)
-                    )
-                    Text(
-                        if (selectedProject.packageInfo.available) "PACKAGE READY" else "PACKAGE UNAVAILABLE",
-                        color = if (selectedProject.packageInfo.available) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp)
-                    )
+                    if (!selectedProject.isFlashReady) {
+                        Text(
+                            "Flash blocked",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp)
+                        )
+                    }
                     Text(
                         "Artifacts: ${selectedProject.firmwareCount}    Erase: ${selectedProject.erase}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    FlashProgressPanel(
+                        flashProgress = flashProgress,
+                        errorMessage = errorMessage,
+                        modifier = Modifier.testTag("flash_progress_panel")
+                    )
                     StatusLine(
                         text = "Package: ${selectedProject.packageInfo.filename}",
                     )
-                    if (selectedProject.packageInfo.reason.isNotBlank()) {
-                        StatusLine(text = selectedProject.packageInfo.reason)
+                    if (!selectedProject.packageInfo.available && selectedProject.packageInfo.reason.isNotBlank()) {
+                        Text(
+                            text = selectedProject.packageInfo.reason,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                     TaskSecondaryButton(
                         text = if (packageDownloadState.isDownloading) {
@@ -668,7 +673,11 @@ private fun FlashProjectPanel(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         selectedProject.firmware.forEach { artifact ->
-                            StatusLine(text = artifact.name)
+                            FirmwareArtifactLine(
+                                label = artifact.name,
+                                file = artifact.file,
+                                addr = artifact.addr
+                            )
                         }
                     }
                 }
@@ -694,6 +703,34 @@ private fun FlashProjectPanel(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FirmwareArtifactLine(
+    label: String,
+    file: String,
+    addr: String?
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(text = label, style = MaterialTheme.typography.labelLarge)
+            Text(text = file, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = addr ?: "-",
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

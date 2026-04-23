@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,7 +42,7 @@ class FlashTaskPageTest {
                             hasPermission = true
                         )
                     ),
-                    endpointLabel = "https://api.motty.local:8443",
+                    endpointLabel = "http://transformer.jx.lrfz.com:8765",
                     projectState = ProjectListUiState(
                         isLoading = false,
                         projects = listOf(
@@ -59,19 +60,19 @@ class FlashTaskPageTest {
                                 isFlashReady = true,
                                 firmware = listOf(
                                     ProjectFirmwareSummary(
-                                        name = "firmware_image.bin",
+                                        name = "Boot2",
                                         file = "firmware_image.bin",
-                                        addr = "0x0"
+                                        addr = "0x000000"
                                     ),
                                     ProjectFirmwareSummary(
-                                        name = "checksum.sha256",
-                                        file = "checksum.sha256",
-                                        addr = "-"
+                                        name = "Partition",
+                                        file = "partition.bin",
+                                        addr = "0x00E000"
                                     ),
                                     ProjectFirmwareSummary(
-                                        name = "application_config.json",
+                                        name = "Application",
                                         file = "application_config.json",
-                                        addr = "-"
+                                        addr = "0x010000"
                                     )
                                 ),
                                 firmwareCount = 3
@@ -97,19 +98,28 @@ class FlashTaskPageTest {
         composeRule.onNodeWithTag("flash_device_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("flash_endpoint_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("flash_project_panel").assertIsDisplayed()
-        composeRule.onNodeWithTag("flash_progress_panel").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("flash_progress_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("flash_primary_action").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("PERMISSION GRANTED").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("https://api.motty.local:8443").assertIsDisplayed()
+        composeRule.onNodeWithText("http://transformer.jx.lrfz.com:8765").assertIsDisplayed()
         composeRule.onNodeWithText("bl616-main_v1.2").assertIsDisplayed()
-        composeRule.onNodeWithText("FLASH READY").assertIsDisplayed()
-        composeRule.onNodeWithText("PACKAGE READY").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("FLASH READY").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("PACKAGE READY").fetchSemanticsNodes().isEmpty())
+        assertTrue(
+            composeRule.onAllNodesWithText("transformer.jx.lrfz.com:8765").fetchSemanticsNodes().isEmpty()
+        )
         composeRule.onNodeWithText("Package: webesp-firmware.zip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Download package").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Saved to Downloads/webesp-firmware.zip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Boot2").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("firmware_image.bin").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("checksum.sha256").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("0x000000").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Partition").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("partition.bin").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("0x00E000").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Application").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("application_config.json").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("0x010000").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("phase: write").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("62%").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("detail: 0x2300").performScrollTo().assertIsDisplayed()
@@ -180,9 +190,9 @@ class FlashTaskPageTest {
             }
         }
 
-        composeRule.onNodeWithText("FLASH BLOCKED").assertIsDisplayed()
-        composeRule.onNodeWithText("PACKAGE UNAVAILABLE").assertIsDisplayed()
         composeRule.onNodeWithText("firmware.json missing").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("FLASH BLOCKED").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("PACKAGE UNAVAILABLE").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText("Download package").assertIsDisplayed().assertIsNotEnabled()
         composeRule.onNodeWithTag("flash_primary_action").assertIsNotEnabled()
     }
@@ -256,6 +266,39 @@ class FlashTaskPageTest {
         composeRule.onNodeWithText("Downloading package...").assertIsDisplayed().assertIsNotEnabled()
         composeRule.onNodeWithText("Project package request failed: 404").assertIsDisplayed()
         composeRule.onNodeWithText("waiting").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun flashPagePlacesProgressAbovePackageSecondaryAction() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "http://transformer.jx.lrfz.com:8765",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = FlashProgress(phase = "write", percent = 62, detail = "0x2300"),
+                    errorMessage = null,
+                    packageDownloadState = PackageDownloadUiState(),
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onStartFlash = {},
+                    onDownloadPackage = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle
+                )
+            }
+        }
+
+        val progressTop = composeRule.onNodeWithTag("flash_progress_panel").getUnclippedBoundsInRoot().top
+        val packageActionTop = composeRule.onNodeWithTag("flash_download_package_action").getUnclippedBoundsInRoot().top
+
+        assertTrue(progressTop < packageActionTop)
     }
 
     @Test

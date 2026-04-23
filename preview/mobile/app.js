@@ -77,7 +77,7 @@
         <p class="card-subtitle">${state.subtitle}</p>
         <div class="chip-row">${state.summary.map((item, index) => `<span class="chip ${index === 0 ? "chip-primary" : ""}">${item}</span>`).join("")}</div>
       </section>
-      ${state.endpointLabel ? `<section class="card task-card"><p class="card-title">Service endpoint</p><div class="body-list"><p>${state.compactEndpointLabel || state.endpointLabel}</p>${state.compactEndpointLabel && state.compactEndpointLabel !== state.endpointLabel ? `<p>${state.endpointLabel}</p>` : ""}<p>Edit in settings</p></div></section>` : ""}
+      ${state.endpointLabel ? `<section class="card task-card"><p class="card-title">Service endpoint</p><div class="body-list"><p>${state.endpointLabel}</p><p>Edit in settings</p></div></section>` : ""}
       <section class="card task-card">
         <p class="card-title">${state.contentTitle}</p>
         <div class="body-list">${state.contentBody.map((line) => `<p>${line}</p>`).join("")}</div>

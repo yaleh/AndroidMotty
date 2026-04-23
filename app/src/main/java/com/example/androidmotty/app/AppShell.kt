@@ -103,6 +103,20 @@ object AppShell {
         if (persistedBaseUrl?.let(ServiceConfig::normalizeBaseUrl) != null) return "persisted"
         return "default"
     }
+
+    fun resolveFlashSelectedProjectId(
+        currentSelectedProjectId: String?,
+        projects: List<ProjectSummary>,
+        reviewState: ScreenReviewState
+    ): String? {
+        if (projects.isEmpty()) return null
+        if (reviewState == ScreenReviewState.Prototype) {
+            return projects.first().id
+        }
+        return currentSelectedProjectId
+            ?.takeIf { selectedId -> projects.any { it.id == selectedId } }
+            ?: projects.first().id
+    }
 }
 
 @Composable
@@ -445,13 +459,12 @@ fun AppShell(
             val selectedFlashDeviceId = remember(flashState.availableDevices) {
                 mutableStateOf(flashState.availableDevices.firstOrNull()?.deviceId)
             }
-            val selectedFlashProjectId = remember(flashProjectState.projects) {
-                mutableStateOf<String?>(
-                    if (debugLaunchRequest.flashReviewState == ScreenReviewState.Prototype) {
-                        flashProjectState.projects.firstOrNull()?.id
-                    } else {
-                        null
-                    }
+            val selectedFlashProjectId = remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(flashProjectState.projects, debugLaunchRequest.flashReviewState) {
+                selectedFlashProjectId.value = AppShell.resolveFlashSelectedProjectId(
+                    currentSelectedProjectId = selectedFlashProjectId.value,
+                    projects = flashProjectState.projects,
+                    reviewState = debugLaunchRequest.flashReviewState ?: ScreenReviewState.Runtime
                 )
             }
             val selectedFlashDevice = flashState.availableDevices.firstOrNull {

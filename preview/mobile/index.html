@@ -65,7 +65,6 @@
               "subtitle": "No device selected",
               "summary": ["2000000", "UNLOCKED"],
               "endpointLabel": "http://localhost",
-              "compactEndpointLabel": "localhost",
               "contentTitle": "Tunnel link",
               "contentBody": ["Inbound 0/0B", "Outbound 0/0B", "Last event: No tunnel activity yet"],
               "primaryAction": "Start tunnel"
@@ -76,7 +75,6 @@
               "subtitle": "1A86:7523 bl616",
               "summary": ["115200", "PERMISSION GRANTED"],
               "endpointLabel": "https://api.motty.local:8443",
-              "compactEndpointLabel": "api.motty.local:8443",
               "contentTitle": "Tunnel status",
               "contentBody": ["socket: connected", "serial: reconnecting", "last error: timeout"],
               "secondaryTitle": "Bridge log",
@@ -94,7 +92,6 @@
               "subtitle": "No device selected",
               "summary": ["No project", "PENDING"],
               "endpointLabel": "http://localhost",
-              "compactEndpointLabel": "localhost",
               "contentTitle": "Project readiness",
               "contentBody": ["No project selected", "No artifact summary yet", "Progress appears after flashing starts"],
               "primaryAction": "Start flash"
@@ -105,13 +102,16 @@
               "subtitle": "1A86:7523 bl616",
               "summary": ["115200", "READY TO FLASH"],
               "endpointLabel": "https://api.motty.local:8443",
-              "compactEndpointLabel": "api.motty.local:8443",
               "contentTitle": "Project",
               "contentBody": ["bl616-main_v1.2", "Artifacts: 3", "Erase: chip erase"],
-              "secondaryTitle": "Artifacts",
-              "secondaryBody": ["firmware_image.bin", "checksum.sha256", "application_config.json"],
-              "tertiaryTitle": "Progress",
-              "tertiaryBody": ["phase: write", "62%", "detail: 0x2300"],
+              "secondaryTitle": "Progress",
+              "secondaryBody": ["phase: write", "62%", "detail: 0x2300"],
+              "tertiaryTitle": "Artifacts",
+              "tertiaryBody": [
+                "Boot2  boot2_bl616_isp_release_v8.1.8.bin  0x000000",
+                "Partition  partition.bin  0x00E000",
+                "Application  webesp_bl616.bin  0x010000"
+              ],
               "primaryAction": "Start flash"
             }
           }

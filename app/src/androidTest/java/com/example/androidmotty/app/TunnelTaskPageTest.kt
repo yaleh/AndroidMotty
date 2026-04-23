@@ -33,7 +33,7 @@ class TunnelTaskPageTest {
                             hasPermission = true
                         )
                     ),
-                    endpointLabel = "https://api.motty.local:8443",
+                    endpointLabel = "http://transformer.jx.lrfz.com:8765",
                     lockedMessage = null,
                     onRefresh = {},
                     onStartTunnel = { _, _ -> },
@@ -56,10 +56,14 @@ class TunnelTaskPageTest {
         composeRule.onNodeWithTag("tunnel_endpoint_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("tunnel_status_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("tunnel_primary_action").assertIsDisplayed()
+        composeRule.onNodeWithText("http://transformer.jx.lrfz.com:8765").assertIsDisplayed()
         composeRule.onNodeWithText("2000000").assertIsDisplayed()
         composeRule.onNodeWithText("PERMISSION GRANTED").assertIsDisplayed()
         composeRule.onNodeWithText("WebSocket opened").assertIsDisplayed()
         composeRule.onNodeWithText("timeout").assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("transformer.jx.lrfz.com:8765").fetchSemanticsNodes().isEmpty()
+        )
         assertTrue(composeRule.onAllNodesWithText("Serial target").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Tunnel link").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Disconnect tunnel").fetchSemanticsNodes().isEmpty())

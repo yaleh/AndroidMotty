@@ -36,13 +36,13 @@ class MobilePreviewCatalogTest {
         assertTrue(flashStates.has("runtime"))
         assertTrue(flashStates.has("prototype"))
         assertTrue(tunnelStates.getJSONObject("runtime").has("endpointLabel"))
-        assertTrue(tunnelStates.getJSONObject("runtime").has("compactEndpointLabel"))
         assertTrue(tunnelStates.getJSONObject("prototype").has("endpointLabel"))
-        assertTrue(tunnelStates.getJSONObject("prototype").has("compactEndpointLabel"))
         assertTrue(flashStates.getJSONObject("runtime").has("endpointLabel"))
-        assertTrue(flashStates.getJSONObject("runtime").has("compactEndpointLabel"))
         assertTrue(flashStates.getJSONObject("prototype").has("endpointLabel"))
-        assertTrue(flashStates.getJSONObject("prototype").has("compactEndpointLabel"))
+        assertTrue(!tunnelStates.getJSONObject("runtime").has("compactEndpointLabel"))
+        assertTrue(!tunnelStates.getJSONObject("prototype").has("compactEndpointLabel"))
+        assertTrue(!flashStates.getJSONObject("runtime").has("compactEndpointLabel"))
+        assertTrue(!flashStates.getJSONObject("prototype").has("compactEndpointLabel"))
     }
 
     private fun locatePreviewHtml(): File {
