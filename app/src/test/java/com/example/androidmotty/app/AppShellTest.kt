@@ -1,11 +1,22 @@
 package com.example.androidmotty.app
 
+import com.example.androidmotty.usb.MonitorConnectionState
+import com.example.androidmotty.usb.SessionOwner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 class AppShellTest {
+    @Test
+    fun `user facing app name is Motty`() {
+        val repoRoot = locateRepoRoot()
+        val stringsSource = repoRoot.resolve("app/src/main/res/values/strings.xml").readText()
+
+        assertTrue(stringsSource.contains("""<string name="app_name">Motty</string>"""))
+        assertTrue(!stringsSource.contains("Android Motty"))
+    }
+
     @Test
     fun `start destination is monitor when base url missing because default endpoint applies`() {
         assertEquals(
@@ -114,6 +125,56 @@ class AppShellTest {
         )
     }
 
+    @Test
+    fun `tunnel action model shows disconnect when tunnel owns active session`() {
+        assertEquals(
+            AppShell.TaskActionModel(
+                text = "Disconnect",
+                enabled = true
+            ),
+            AppShell.tunnelPrimaryActionModel(
+                selectedDevice = null,
+                selectedBaudRate = null,
+                owner = SessionOwner.Tunnel,
+                connectionState = MonitorConnectionState.Tunneling
+            )
+        )
+    }
+
+    @Test
+    fun `flash action model allows start while selected device permission will be requested on demand`() {
+        assertEquals(
+            AppShell.TaskActionModel(
+                text = "Start flash",
+                enabled = true
+            ),
+            AppShell.flashPrimaryActionModel(
+                selectedDevice = testDevice(hasPermission = false),
+                selectedBaudRate = 2_000_000,
+                isFlashReady = true,
+                owner = SessionOwner.None,
+                connectionState = MonitorConnectionState.Idle
+            )
+        )
+    }
+
+    @Test
+    fun `flash action model shows cancel while flash owns session`() {
+        assertEquals(
+            AppShell.TaskActionModel(
+                text = "Cancel flash",
+                enabled = true
+            ),
+            AppShell.flashPrimaryActionModel(
+                selectedDevice = testDevice(hasPermission = true),
+                selectedBaudRate = 2_000_000,
+                isFlashReady = true,
+                owner = SessionOwner.Flash,
+                connectionState = MonitorConnectionState.Flashing
+            )
+        )
+    }
+
     private fun locateRepoRoot(): File {
         var current: File? = File(System.getProperty("user.dir"))
         repeat(5) {
@@ -124,4 +185,12 @@ class AppShellTest {
         }
         error("Unable to locate repository root from ${System.getProperty("user.dir")}")
     }
+
+    private fun testDevice(hasPermission: Boolean) = com.example.androidmotty.usb.UsbSerialDevice(
+        deviceId = "usb0",
+        displayName = "USB Serial",
+        vendorId = 0x1234,
+        productId = 0x5678,
+        hasPermission = hasPermission
+    )
 }

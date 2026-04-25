@@ -43,6 +43,7 @@ Primary goals:
 5. make task primary actions reflect actual runtime state
 6. add route-level `flash` project refresh
 7. redesign `flash` progress into a compact, visual operating surface
+8. prevent bottom navigation labels from wrapping or consuming disproportionate height on phone screens
 
 Secondary goals:
 
@@ -148,6 +149,28 @@ That means the page lacks a route-level affordance for:
 - reloading package availability
 - recovering from stale server-side project state without leaving and re-entering the route
 
+### 8. Flash Primary Action Does Not Fully Respect Readiness
+
+The current `flash` primary action can become enabled based on selected device and project state without making USB-permission readiness equally explicit in the action model.
+
+This creates two risks:
+
+- the action can look ready before the real preconditions are satisfied
+- the task surface communicates weaker state truth than `monitor` and the desired `tunnel` behavior
+
+If primary actions are meant to be runtime-authoritative, `flash` should not visually imply readiness while permission or equivalent session prerequisites still block execution.
+
+### 9. Bottom Navigation Labels Are Not Stable On Phone Width
+
+The current bottom navigation uses long all-caps labels, and `SETTINGS` wraps on the reviewed device.
+
+This creates two issues:
+
+- the navigation bar becomes taller and visually uneven
+- shell density is harmed by a label that does not fit the intended mobile width
+
+This is a concrete phone-layout defect, not only a typography preference.
+
 ## Proposed Design
 
 ### 1. Rename The Product To `Motty`
@@ -175,6 +198,11 @@ Primary bottom actions must reflect runtime truth:
 - `flash`: `Start flash` or `Cancel flash`
 
 The panel-level stop icon in `tunnel` should be removed or demoted once the bottom CTA owns disconnect behavior.
+
+State-driven truth also applies to enablement:
+
+- `flash` should not present `Start flash` as ready while USB permission or equivalent execution prerequisites are still unresolved
+- readiness must derive from the same preflight truth shown in the compact header
 
 ### 4. Restore Direct Baud Editing On All Three Task Pages
 
@@ -204,7 +232,7 @@ This keeps environment context visible without spending an entire major card on 
 Recommended `flash` progress pattern:
 
 - one linear progress bar
-- one compact line such as `Write 62% Â· 0x2300`
+- one compact line such as `Write 62% ¡¤ 0x2300`
 - error state replaces the healthy summary line when needed
 
 Idle state should be quiet and low-height rather than a large `waiting` panel.
@@ -225,6 +253,12 @@ The app should still support multiple discovered USB devices, but:
 - default first-screen density should target the one-device path
 - expanded selector UI appears only when needed
 - repeated `Selected` labels and repeated permission text should not persist in the healthy path
+
+### 9. Keep Bottom Navigation Labels Single-Line On Phone Layouts
+
+- use labels that fit the intended phone width without wrapping
+- preserve clear route identity for `monitor`, `tunnel`, `flash`, and `settings`
+- do not let one longer label distort navigation height or spacing
 
 ## Tradeoffs
 
@@ -277,6 +311,8 @@ Recommended decision: reject.
 3. changing CTA state logic could regress existing tests or route assumptions
 4. adding project refresh could accidentally reinitialize selected project or local package state
 5. compressing `flash` progress could make detailed phase information harder to inspect if detail is not preserved somewhere
+6. tightening `flash` readiness could reveal hidden permission-state assumptions in current route wiring
+7. shortening navigation labels could reduce clarity if replacements are too abbreviated
 
 ## Mitigations
 
@@ -285,6 +321,8 @@ Recommended decision: reject.
 - add TDD coverage for CTA text and enabled-state transitions
 - keep project refresh scoped to project metadata; preserve valid current selection across reload
 - retain phase detail in the compact summary line or expandable detail area
+- add explicit tests for `flash` permission-pending versus `Start flash` enabled-state behavior
+- validate bottom-nav labels on phone-width screenshots or semantics assertions so labels stay single-line
 
 ## Acceptance Direction
 
@@ -293,7 +331,10 @@ This proposal should be considered successful only when all of the following are
 - Android system UI exposes the product name as `Motty`
 - one-device runtime no longer shows repeated identity, permission, and selection blocks
 - `tunnel` connected state does not leave the bottom CTA labeled `CONNECT`
+- `flash` does not present `Start flash` as ready while permission or equivalent execution prerequisites remain unresolved
 - baud is directly user-editable on `monitor`, `tunnel`, and `flash`
 - `flash` exposes a route-level project refresh action
+- bottom navigation labels remain single-line on supported phone layouts
 - `flash` progress is compact and visual rather than a sparse multi-line status card
 - first-screen task density on phone hardware is materially improved without removing multi-device support
+

@@ -21,11 +21,12 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsEthernet
-import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -130,9 +133,15 @@ internal fun TunnelTaskPage(
     onBaudRateDraftChange: (String) -> Unit = {},
     showPrimaryAction: Boolean = true
 ) {
-    val selectedDevice = devices.firstOrNull { it.deviceId == selectedDeviceId }
+    val effectiveSelectedDeviceId = selectedDeviceId ?: devices.firstOrNull()?.deviceId
+    val selectedDevice = devices.firstOrNull { it.deviceId == effectiveSelectedDeviceId }
     val baudRate = baudRateDraft.toIntOrNull()?.takeIf { it > 0 }
-    val canDisconnect = owner == SessionOwner.Tunnel || connectionState == MonitorConnectionState.ReconnectingTunnel
+    val actionModel = AppShell.tunnelPrimaryActionModel(
+        selectedDevice = selectedDevice,
+        selectedBaudRate = baudRate,
+        owner = owner,
+        connectionState = connectionState
+    )
 
     TaskPageFrame(
         title = "Tunnel",
@@ -142,8 +151,13 @@ internal fun TunnelTaskPage(
             tag = "tunnel_device_panel",
             devices = devices,
             selectedDevice = selectedDevice,
-            selectedDeviceId = selectedDeviceId,
-            baudLabel = baudRateDraft,
+            selectedDeviceId = effectiveSelectedDeviceId,
+            baudRateDraft = baudRateDraft,
+            onBaudRateDraftChange = onBaudRateDraftChange,
+            baudEditable = owner != SessionOwner.Tunnel &&
+                connectionState != MonitorConnectionState.Tunneling &&
+                connectionState != MonitorConnectionState.ReconnectingTunnel,
+            baudTag = "tunnel_baud_input",
             permissionGranted = devices.any { it.hasPermission },
             emptyText = lockedMessage ?: "No serial target detected.",
             onSelectDevice = onSelectDevice,
@@ -156,19 +170,22 @@ internal fun TunnelTaskPage(
         )
         TunnelStatusPanel(
             tunnelDiagnostics = tunnelDiagnostics,
-            canDisconnect = canDisconnect,
-            onDisconnect = onDisconnect,
             modifier = Modifier.testTag("tunnel_status_panel")
         )
         if (showPrimaryAction) {
             TaskPrimaryButton(
-                text = "Connect",
-                enabled = selectedDevice != null && baudRate != null && owner != SessionOwner.Flash,
+                text = actionModel.text,
+                enabled = actionModel.enabled,
+                destructive = actionModel.text == "Disconnect",
                 modifier = Modifier.testTag("tunnel_primary_action"),
                 onClick = {
-                    val device = selectedDevice ?: return@TaskPrimaryButton
-                    val selectedBaudRate = baudRate ?: return@TaskPrimaryButton
-                    onStartTunnel(device, selectedBaudRate)
+                    if (actionModel.text == "Disconnect") {
+                        onDisconnect()
+                    } else {
+                        val device = selectedDevice ?: return@TaskPrimaryButton
+                        val selectedBaudRate = baudRate ?: return@TaskPrimaryButton
+                        onStartTunnel(device, selectedBaudRate)
+                    }
                 }
             )
         }
@@ -195,12 +212,25 @@ internal fun FlashTaskPage(
     }
     var selectedDeviceId by rememberSaveable { mutableStateOf<String?>(devices.firstOrNull()?.deviceId) }
     var selection by remember { mutableStateOf<FlashProjectSelection?>(null) }
+    var baudRateDraft by rememberSaveable { mutableStateOf("2000000") }
     LaunchedEffect(projectState.projects) {
         selection = AppShell.resolveFlashSelection(
             currentSelection = selection,
             projects = projectState.projects,
             reviewState = ScreenReviewState.Runtime
         )
+    }
+    LaunchedEffect(selection, projectState.projects) {
+        baudRateDraft = when (val current = selection) {
+            is FlashProjectSelection.Local -> when (val packageState = current.packageState) {
+                is LocalFlashPackageUiState.Ready -> packageState.flashPackage.baudRate.toString()
+                else -> baudRateDraft
+            }
+            is FlashProjectSelection.Remote -> {
+                projectState.projects.firstOrNull { it.id == current.projectId }?.baudRate?.toString() ?: baudRateDraft
+            }
+            null -> baudRateDraft
+        }
     }
 
     FlashTaskPage(
@@ -217,12 +247,14 @@ internal fun FlashTaskPage(
                 runtime.refreshDevices()
             }
         },
+        onRefreshProjects = {},
         onStartFlash = {
             val device = devices.firstOrNull { it.deviceId == selectedDeviceId } ?: return@FlashTaskPage
             val projectId = (selection as? FlashProjectSelection.Remote)?.projectId ?: return@FlashTaskPage
             val project = projectState.projects.firstOrNull { it.id == projectId } ?: return@FlashTaskPage
+            val selectedBaudRate = baudRateDraft.toIntOrNull()?.takeIf { it > 0 } ?: return@FlashTaskPage
             scope.launch {
-                runtime.startFlash(device, baseUrl, project, baudRate = project.baudRate)
+                runtime.startFlash(device, baseUrl, project, baudRate = selectedBaudRate)
             }
         },
         onCancelFlash = { runtime.cancelFlash() },
@@ -232,6 +264,8 @@ internal fun FlashTaskPage(
         connectionState = connectionState,
         selectedDeviceId = selectedDeviceId,
         onSelectDevice = { selectedDeviceId = it },
+        baudRateDraft = baudRateDraft,
+        onBaudRateDraftChange = { baudRateDraft = it },
         showPrimaryAction = showPrimaryAction
     )
 }
@@ -248,6 +282,7 @@ internal fun FlashTaskPage(
     packageDownloadState: PackageDownloadUiState = PackageDownloadUiState(),
     lockedMessage: String?,
     onRefresh: () -> Unit,
+    onRefreshProjects: () -> Unit = {},
     onStartFlash: () -> Unit,
     onDownloadPackage: () -> Unit = {},
     onCancelFlash: () -> Unit,
@@ -257,6 +292,8 @@ internal fun FlashTaskPage(
     connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
     selectedDeviceId: String? = null,
     onSelectDevice: (String) -> Unit = {},
+    baudRateDraft: String = "2000000",
+    onBaudRateDraftChange: (String) -> Unit = {},
     showPrimaryAction: Boolean = true
 ) {
     FlashTaskPage(
@@ -270,6 +307,7 @@ internal fun FlashTaskPage(
         packageDownloadState = packageDownloadState,
         lockedMessage = lockedMessage,
         onRefresh = onRefresh,
+        onRefreshProjects = onRefreshProjects,
         onStartFlash = onStartFlash,
         onDownloadPackage = onDownloadPackage,
         onCancelFlash = onCancelFlash,
@@ -280,6 +318,8 @@ internal fun FlashTaskPage(
         connectionState = connectionState,
         selectedDeviceId = selectedDeviceId,
         onSelectDevice = onSelectDevice,
+        baudRateDraft = baudRateDraft,
+        onBaudRateDraftChange = onBaudRateDraftChange,
         showPrimaryAction = showPrimaryAction
     )
 }
@@ -296,6 +336,7 @@ internal fun FlashTaskPage(
     packageDownloadState: PackageDownloadUiState = PackageDownloadUiState(),
     lockedMessage: String?,
     onRefresh: () -> Unit,
+    onRefreshProjects: () -> Unit = {},
     onStartFlash: () -> Unit,
     onDownloadPackage: () -> Unit = {},
     onCancelFlash: () -> Unit,
@@ -306,25 +347,25 @@ internal fun FlashTaskPage(
     connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
     selectedDeviceId: String? = null,
     onSelectDevice: (String) -> Unit = {},
+    baudRateDraft: String = "2000000",
+    onBaudRateDraftChange: (String) -> Unit = {},
     showPrimaryAction: Boolean = true
 ) {
     val selectedProject = projectState.projects.firstOrNull {
         it.id == (selection as? FlashProjectSelection.Remote)?.projectId
     }
     val localPackageState = (selection as? FlashProjectSelection.Local)?.packageState
-    val selectedDevice = devices.firstOrNull { it.deviceId == selectedDeviceId }
-    val canCancel = owner == SessionOwner.Flash || connectionState == MonitorConnectionState.Flashing
-    val baudLabel = when {
-        selectedProject != null -> selectedProject.baudRate.toString()
-        localPackageState is LocalFlashPackageUiState.Ready -> "2000000"
-        else -> "2000000"
-    }
-    val canStartFlash = selectedDevice != null &&
-        owner != SessionOwner.Tunnel &&
-        (
-            selectedProject?.isFlashReady == true ||
-                localPackageState is LocalFlashPackageUiState.Ready
-            )
+    val effectiveSelectedDeviceId = selectedDeviceId ?: devices.firstOrNull()?.deviceId
+    val selectedDevice = devices.firstOrNull { it.deviceId == effectiveSelectedDeviceId }
+    val selectedBaudRate = baudRateDraft.toIntOrNull()?.takeIf { it > 0 }
+    val actionModel = AppShell.flashPrimaryActionModel(
+        selectedDevice = selectedDevice,
+        selectedBaudRate = selectedBaudRate,
+        isFlashReady = selectedProject?.isFlashReady == true ||
+            localPackageState is LocalFlashPackageUiState.Ready,
+        owner = owner,
+        connectionState = connectionState
+    )
 
     TaskPageFrame(
         title = "Flash",
@@ -334,8 +375,12 @@ internal fun FlashTaskPage(
             tag = "flash_device_panel",
             devices = devices,
             selectedDevice = selectedDevice,
-            selectedDeviceId = selectedDeviceId,
-            baudLabel = baudLabel,
+            selectedDeviceId = effectiveSelectedDeviceId,
+            baudRateDraft = baudRateDraft,
+            onBaudRateDraftChange = onBaudRateDraftChange,
+            baudEditable = owner != SessionOwner.Flash &&
+                connectionState != MonitorConnectionState.Flashing,
+            baudTag = "flash_baud_input",
             permissionGranted = devices.any { it.hasPermission },
             emptyText = lockedMessage ?: "No serial target detected.",
             onSelectDevice = onSelectDevice,
@@ -356,16 +401,22 @@ internal fun FlashTaskPage(
             packageDownloadState = packageDownloadState,
             onOpenSourcePicker = onOpenSourcePicker,
             onDownloadPackage = onDownloadPackage,
-            canCancel = canCancel,
-            onCancelFlash = onCancelFlash,
+            onRefreshProjects = onRefreshProjects,
             modifier = Modifier.testTag("flash_project_panel")
         )
         if (showPrimaryAction) {
             TaskPrimaryButton(
-                text = "Start flash",
-                enabled = canStartFlash,
+                text = actionModel.text,
+                enabled = actionModel.enabled,
+                destructive = actionModel.text == "Cancel flash",
                 modifier = Modifier.testTag("flash_primary_action"),
-                onClick = onStartFlash
+                onClick = {
+                    if (actionModel.text == "Cancel flash") {
+                        onCancelFlash()
+                    } else {
+                        onStartFlash()
+                    }
+                }
             )
         }
     }
@@ -377,7 +428,10 @@ private fun CompactDevicePanel(
     devices: List<UsbSerialDevice>,
     selectedDevice: UsbSerialDevice?,
     selectedDeviceId: String?,
-    baudLabel: String,
+    baudRateDraft: String,
+    onBaudRateDraftChange: (String) -> Unit,
+    baudEditable: Boolean,
+    baudTag: String,
     permissionGranted: Boolean,
     emptyText: String,
     onSelectDevice: (String) -> Unit,
@@ -409,8 +463,11 @@ private fun CompactDevicePanel(
                     text = formatDeviceIdentity(selectedDevice),
                     modifier = Modifier.weight(1f)
                 )
-                CompactPanelField(
-                    text = baudLabel,
+                CompactBaudField(
+                    value = baudRateDraft,
+                    onValueChange = onBaudRateDraftChange,
+                    enabled = baudEditable,
+                    tag = baudTag,
                     modifier = Modifier.weight(0.72f)
                 )
             }
@@ -451,6 +508,38 @@ private fun CompactDevicePanel(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CompactBaudField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { updated ->
+                if (updated.all(Char::isDigit)) {
+                    onValueChange(updated)
+                }
+            },
+            enabled = enabled,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(tag),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+        )
     }
 }
 
@@ -573,8 +662,6 @@ private fun EndpointContextPanel(
 @Composable
 private fun TunnelStatusPanel(
     tunnelDiagnostics: TunnelDiagnostics,
-    canDisconnect: Boolean,
-    onDisconnect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -584,28 +671,8 @@ private fun TunnelStatusPanel(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Tunnel status", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "socket and serial state stay local to this task",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onDisconnect, enabled = canDisconnect) {
-                    Icon(
-                        imageVector = Icons.Filled.StopCircle,
-                        contentDescription = "Disconnect tunnel"
-                    )
-                }
-            }
             MetricRow(
                 "In ${tunnelDiagnostics.inboundFrames}/${tunnelDiagnostics.inboundBytes}B",
                 "Out ${tunnelDiagnostics.outboundFrames}/${tunnelDiagnostics.outboundBytes}B"
@@ -627,8 +694,7 @@ private fun FlashProjectPanel(
     packageDownloadState: PackageDownloadUiState,
     onOpenSourcePicker: () -> Unit,
     onDownloadPackage: () -> Unit,
-    canCancel: Boolean,
-    onCancelFlash: () -> Unit,
+    onRefreshProjects: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -668,10 +734,13 @@ private fun FlashProjectPanel(
                         .testTag("flash_project_selector_field"),
                     onClick = onOpenSourcePicker
                 )
-                IconButton(onClick = onCancelFlash, enabled = canCancel) {
+                IconButton(
+                    onClick = onRefreshProjects,
+                    modifier = Modifier.testTag("flash_project_refresh_action")
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.StopCircle,
-                        contentDescription = "Cancel flash"
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Refresh projects"
                     )
                 }
             }
@@ -836,15 +905,23 @@ private fun FlashProgressPanel(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Progress", style = MaterialTheme.typography.titleMedium)
             if (flashProgress == null) {
-                StatusLine(text = errorMessage ?: "waiting")
+                StatusLine(text = errorMessage ?: "Waiting for flash run")
             } else {
-                StatusLine(text = "phase: ${flashProgress.phase}")
-                StatusLine(text = "${flashProgress.percent}%")
-                flashProgress.detail?.takeIf { it.isNotBlank() }?.let { detail ->
-                    StatusLine(text = "detail: $detail")
-                }
+                LinearProgressIndicator(
+                    progress = { flashProgress.percent.coerceIn(0, 100) / 100f },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                StatusLine(
+                    text = buildString {
+                        append(flashProgress.phase.replaceFirstChar { it.uppercase() })
+                        append(" ${flashProgress.percent}%")
+                        flashProgress.detail?.takeIf { it.isNotBlank() }?.let { detail ->
+                            append(" · ")
+                            append(detail)
+                        }
+                    }
+                )
             }
             errorMessage?.takeIf { it.isNotBlank() && flashProgress != null }?.let { message ->
                 Text(

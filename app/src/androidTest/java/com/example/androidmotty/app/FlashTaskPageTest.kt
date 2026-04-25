@@ -6,11 +6,18 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import com.example.androidmotty.ui.theme.AndroidMottyTheme
 import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
 import com.example.androidmotty.feature.projects.ProjectListUiState
@@ -28,10 +35,13 @@ class FlashTaskPageTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    private var destructiveColor: Color = Color.Unspecified
+
     @Test
     fun flashPageShowsProjectSelectionAndProgressInsideFlashContext() {
         composeRule.setContent {
             AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
                 FlashTaskPage(
                     devices = listOf(
                         UsbSerialDevice(
@@ -120,13 +130,12 @@ class FlashTaskPageTest {
         composeRule.onNodeWithText("Application").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("application_config.json").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("0x010000").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("phase: write").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("62%").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("detail: 0x2300").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CANCEL FLASH").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Write 62% · 0x2300").performScrollTo().assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Serial target").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Project readiness").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Selected for flashing").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Cancel flash").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithContentDescription("Cancel flash").fetchSemanticsNodes().isEmpty())
         assertTrue(
             composeRule.onAllNodesWithText("Keep readiness, project choice, and execution status together.")
                 .fetchSemanticsNodes().isEmpty()
@@ -137,6 +146,7 @@ class FlashTaskPageTest {
     fun flashPageShowsUnavailablePackageAndFlashBlockedStateForFallbackProject() {
         composeRule.setContent {
             AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
                 FlashTaskPage(
                     devices = listOf(
                         UsbSerialDevice(
@@ -195,6 +205,40 @@ class FlashTaskPageTest {
         assertTrue(composeRule.onAllNodesWithText("PACKAGE UNAVAILABLE").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText("Download package").assertIsDisplayed().assertIsNotEnabled()
         composeRule.onNodeWithTag("flash_primary_action").assertIsNotEnabled()
+    }
+
+    @Test
+    fun flashPageAllowsStartWhenSelectedDevicePermissionIsPending() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
+                FlashTaskPage(
+                    devices = listOf(testDevice(hasPermission = false)),
+                    endpointLabel = "https://api.motty.local:8443",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = null,
+                    errorMessage = null,
+                    packageDownloadState = PackageDownloadUiState(),
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onStartFlash = {},
+                    onDownloadPackage = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle,
+                    selectedDeviceId = "usb0"
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("PERMISSION PENDING").assertIsDisplayed()
+        composeRule.onNodeWithTag("flash_primary_action").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithText("START FLASH").assertIsDisplayed()
     }
 
     @Test
@@ -265,13 +309,14 @@ class FlashTaskPageTest {
 
         composeRule.onNodeWithText("Downloading package...").assertIsDisplayed().assertIsNotEnabled()
         composeRule.onNodeWithText("Project package request failed: 404").assertIsDisplayed()
-        composeRule.onNodeWithText("waiting").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Waiting for flash run").performScrollTo().assertIsDisplayed()
     }
 
     @Test
     fun flashPagePlacesProgressAbovePackageSecondaryAction() {
         composeRule.setContent {
             AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
                 FlashTaskPage(
                     devices = listOf(testDevice()),
                     endpointLabel = "http://transformer.jx.lrfz.com:8765",
@@ -408,15 +453,156 @@ class FlashTaskPageTest {
         composeRule.onNodeWithTag("flash_primary_action").performScrollTo().assertIsEnabled()
         assertTrue(composeRule.onAllNodesWithText("Download package").fetchSemanticsNodes().isEmpty())
     }
+
+    @Test
+    fun flashPageUsesDirectBaudEditingAndProjectRefreshInMainSurface() {
+        var refreshProjects = 0
+
+        composeRule.setContent {
+            AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "https://api.motty.local:8443",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = null,
+                    errorMessage = null,
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onRefreshProjects = { refreshProjects += 1 },
+                    onStartFlash = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle,
+                    selectedDeviceId = "usb0",
+                    baudRateDraft = baudDraft,
+                    onBaudRateDraftChange = { baudDraft = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("flash_baud_input").assertIsEnabled()
+        composeRule.onNodeWithTag("flash_baud_input").performTextReplacement("115200")
+        composeRule.onNodeWithTag("flash_project_refresh_action").performClick()
+
+        composeRule.runOnIdle {
+            assertTrue(refreshProjects == 1)
+        }
+    }
+
+    @Test
+    fun flashPageLocksBaudEditingWhileFlashOwnsSession() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
+                destructiveColor = androidx.compose.material3.MaterialTheme.colorScheme.error
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "https://api.motty.local:8443",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = FlashProgress(phase = "write", percent = 62, detail = "0x2300"),
+                    errorMessage = null,
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onRefreshProjects = {},
+                    onStartFlash = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.Flash,
+                    connectionState = MonitorConnectionState.Flashing,
+                    selectedDeviceId = "usb0",
+                    baudRateDraft = baudDraft,
+                    onBaudRateDraftChange = { baudDraft = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("flash_baud_input").assertIsNotEnabled()
+    }
+
+    @Test
+    fun flashCancelActionUsesDestructiveColor() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                destructiveColor = androidx.compose.material3.MaterialTheme.colorScheme.error
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "https://api.motty.local:8443",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = FlashProgress(phase = "write", percent = 62, detail = "0x2300"),
+                    errorMessage = null,
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onRefreshProjects = {},
+                    onStartFlash = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.Flash,
+                    connectionState = MonitorConnectionState.Flashing,
+                    selectedDeviceId = "usb0"
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("flash_primary_action").performScrollTo().assertContainsColor(destructiveColor)
+    }
+
+    @Test
+    fun flashPageRendersCompactProgressSummary() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "https://api.motty.local:8443",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = FlashProgress(phase = "write", percent = 62, detail = "0x2300"),
+                    errorMessage = null,
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onRefreshProjects = {},
+                    onStartFlash = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle,
+                    selectedDeviceId = "usb0",
+                    baudRateDraft = baudDraft,
+                    onBaudRateDraftChange = { baudDraft = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Write 62% · 0x2300").performScrollTo().assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("phase: write").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("detail: 0x2300").fetchSemanticsNodes().isEmpty())
+    }
 }
 
-private fun testDevice(): UsbSerialDevice {
+private fun testDevice(hasPermission: Boolean = true): UsbSerialDevice {
     return UsbSerialDevice(
         deviceId = "usb0",
         displayName = "USB Serial",
         vendorId = 0x1234,
         productId = 0x5678,
-        hasPermission = true
+        hasPermission = hasPermission
     )
 }
 

@@ -50,16 +50,16 @@ class TaskDestinationScaffoldTest {
         assertTrue(composeRule.onAllNodesWithText("http://192.168.3.246:8765").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("192.168.3.246:8765").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Config").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithText("MONITOR").assertIsDisplayed()
-        composeRule.onNodeWithText("FLASH").assertIsDisplayed()
-        composeRule.onNodeWithText("SETTINGS").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Monitor").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Flash").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty())
         composeRule.onNodeWithText("Tunnel task page").assertIsDisplayed()
         composeRule.onNodeWithTag("task_bottom_action_zone").assertIsDisplayed()
         composeRule.onNodeWithTag("scaffold_bottom_action").assertIsDisplayed()
-        assertTrue(composeRule.onAllNodesWithText("TUNNEL").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Tunnel").fetchSemanticsNodes().isNotEmpty())
 
-        composeRule.onNodeWithText("SETTINGS").performClick()
-        composeRule.onNodeWithText("FLASH").performClick()
+        composeRule.onAllNodesWithText("Settings")[0].performClick()
+        composeRule.onAllNodesWithText("Flash")[0].performClick()
 
         composeRule.runOnIdle {
             assertTrue(openedSettings)
@@ -84,7 +84,7 @@ class TaskDestinationScaffoldTest {
             }
         }
 
-        composeRule.onNodeWithText("SETTINGS").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty())
         composeRule.onNodeWithText("Settings page").assertIsDisplayed()
     }
 }

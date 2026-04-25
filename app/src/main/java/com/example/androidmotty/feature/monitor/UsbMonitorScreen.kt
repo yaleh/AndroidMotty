@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,9 +47,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
 import com.example.androidmotty.app.MetricRow
 import com.example.androidmotty.app.SelectableDeviceCard
 import com.example.androidmotty.app.TaskPageFrame
@@ -69,7 +72,9 @@ fun UsbMonitorScreen(
     onBack: () -> Unit,
     selectedDeviceIdOverride: String? = null,
     onSelectedDeviceIdChange: ((String) -> Unit)? = null,
-    baudLabel: String = "2000000",
+    baudRateDraft: String = "2000000",
+    onBaudRateDraftChange: (String) -> Unit = {},
+    baudEditable: Boolean = true,
     showPrimaryAction: Boolean = true
 ) {
     val scope = rememberCoroutineScope()
@@ -91,8 +96,9 @@ fun UsbMonitorScreen(
             }
         },
         onConnect = { device ->
+            val baudRate = baudRateDraft.toIntOrNull()?.takeIf { it > 0 } ?: return@UsbMonitorScreen
             scope.launch {
-                runtime.connectMonitor(device, baudRate = 2_000_000)
+                runtime.connectMonitor(device, baudRate = baudRate)
             }
         },
         onDisconnect = { runtime.disconnect() },
@@ -109,7 +115,9 @@ fun UsbMonitorScreen(
         },
         selectedDeviceIdOverride = selectedDeviceIdOverride,
         onSelectedDeviceIdChange = onSelectedDeviceIdChange,
-        baudLabel = baudLabel,
+        baudRateDraft = baudRateDraft,
+        onBaudRateDraftChange = onBaudRateDraftChange,
+        baudEditable = baudEditable,
         showPrimaryAction = showPrimaryAction
     )
 }
@@ -126,7 +134,11 @@ fun UsbMonitorScreen(
     onSetMonitorLineEnding: (MonitorLineEnding) -> Unit,
     selectedDeviceIdOverride: String? = null,
     onSelectedDeviceIdChange: ((String) -> Unit)? = null,
-    baudLabel: String = "2000000",
+    baudRateDraft: String = "2000000",
+    onBaudRateDraftChange: (String) -> Unit = {},
+    baudEditable: Boolean = state.owner != SessionOwner.Monitor &&
+        state.connectionState != MonitorConnectionState.Monitoring &&
+        state.connectionState != MonitorConnectionState.Connecting,
     showPrimaryAction: Boolean = true
 ) {
     var monitorInputDraft by remember { mutableStateOf(TextFieldValue("")) }
@@ -150,7 +162,9 @@ fun UsbMonitorScreen(
             state = state,
             selectedDevice = selectedDevice,
             selectedDeviceId = selectedDeviceId,
-            baudLabel = baudLabel,
+            baudRateDraft = baudRateDraft,
+            onBaudRateDraftChange = onBaudRateDraftChange,
+            baudEditable = baudEditable,
             onSelectDevice = onSelectDevice,
             onRefresh = onRefresh
         )
@@ -172,6 +186,7 @@ fun UsbMonitorScreen(
             MonitorPrimaryAction(
                 canDisconnect = canDisconnect,
                 selectedDevice = selectedDevice,
+                selectedBaudRate = baudRateDraft.toIntOrNull()?.takeIf { it > 0 },
                 onConnect = onConnect,
                 onDisconnect = onDisconnect
             )
@@ -183,13 +198,15 @@ fun UsbMonitorScreen(
 internal fun MonitorPrimaryAction(
     canDisconnect: Boolean,
     selectedDevice: UsbSerialDevice?,
+    selectedBaudRate: Int? = 2_000_000,
     onConnect: (UsbSerialDevice) -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     TaskPrimaryButton(
         text = if (canDisconnect) "Disconnect" else "Connect",
-        enabled = if (canDisconnect) true else selectedDevice != null,
+        enabled = if (canDisconnect) true else selectedDevice != null && selectedBaudRate != null,
+        destructive = canDisconnect,
         onClick = {
             if (canDisconnect) {
                 onDisconnect()
@@ -206,7 +223,9 @@ private fun MonitorDevicePanel(
     state: MonitorSessionState,
     selectedDevice: UsbSerialDevice?,
     selectedDeviceId: String?,
-    baudLabel: String,
+    baudRateDraft: String,
+    onBaudRateDraftChange: (String) -> Unit,
+    baudEditable: Boolean,
     onSelectDevice: (String) -> Unit,
     onRefresh: () -> Unit
 ) {
@@ -238,8 +257,10 @@ private fun MonitorDevicePanel(
                     text = formatDeviceIdentity(selectedDevice),
                     modifier = Modifier.weight(1f)
                 )
-                MonitorPanelField(
-                    text = baudLabel,
+                MonitorBaudField(
+                    value = baudRateDraft,
+                    enabled = baudEditable,
+                    onValueChange = onBaudRateDraftChange,
                     modifier = Modifier.weight(0.78f)
                 )
             }
@@ -348,6 +369,37 @@ private fun MonitorPanelField(
                     .size(20.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun MonitorBaudField(
+    value: String,
+    enabled: Boolean,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { updated ->
+                if (updated.all(Char::isDigit)) {
+                    onValueChange(updated)
+                }
+            },
+            enabled = enabled,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("monitor_baud_input"),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+        )
     }
 }
 

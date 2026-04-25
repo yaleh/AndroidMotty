@@ -16,3 +16,4 @@ local.properties
 /.kotlin/errors/
 /.codex-artifacts/
 /.playwright-mcp/
+/artifacts/

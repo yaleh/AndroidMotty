@@ -93,6 +93,11 @@ import okhttp3.OkHttpClient
 import kotlinx.coroutines.launch
 
 object AppShell {
+    data class TaskActionModel(
+        val text: String,
+        val enabled: Boolean
+    )
+
     data class PackageDownloadRequest(
         val project: ProjectSummary,
         val suggestedFilename: String
@@ -156,6 +161,55 @@ object AppShell {
     }
 
     fun packageDownloadCancelledState(): PackageDownloadUiState = PackageDownloadUiState()
+
+    fun tunnelPrimaryActionModel(
+        selectedDevice: UsbSerialDevice?,
+        selectedBaudRate: Int?,
+        owner: SessionOwner,
+        connectionState: MonitorConnectionState
+    ): TaskActionModel {
+        val canDisconnect = owner == SessionOwner.Tunnel ||
+            connectionState == MonitorConnectionState.Tunneling ||
+            connectionState == MonitorConnectionState.ReconnectingTunnel
+        return if (canDisconnect) {
+            TaskActionModel(
+                text = "Disconnect",
+                enabled = true
+            )
+        } else {
+            TaskActionModel(
+                text = "Connect",
+                enabled = selectedDevice != null &&
+                    selectedBaudRate != null &&
+                    owner != SessionOwner.Flash
+            )
+        }
+    }
+
+    fun flashPrimaryActionModel(
+        selectedDevice: UsbSerialDevice?,
+        selectedBaudRate: Int?,
+        isFlashReady: Boolean,
+        owner: SessionOwner,
+        connectionState: MonitorConnectionState
+    ): TaskActionModel {
+        val canCancel = owner == SessionOwner.Flash ||
+            connectionState == MonitorConnectionState.Flashing
+        return if (canCancel) {
+            TaskActionModel(
+                text = "Cancel flash",
+                enabled = true
+            )
+        } else {
+            TaskActionModel(
+                text = "Start flash",
+                enabled = selectedDevice != null &&
+                    selectedBaudRate != null &&
+                    isFlashReady &&
+                    owner != SessionOwner.Tunnel
+            )
+        }
+    }
 
     fun resolveFlashSelection(
         currentSelection: FlashProjectSelection?,
@@ -378,6 +432,16 @@ fun AppShell(
             val selectedMonitorDevice = monitorState.availableDevices.firstOrNull {
                 it.deviceId == selectedMonitorDeviceId.value
             }
+            val monitorBaudDraft = rememberSaveable(debugLaunchRequest.monitorReviewState) {
+                mutableStateOf(
+                    if (debugLaunchRequest.monitorReviewState == MonitorReviewState.Prototype) {
+                        "115200"
+                    } else {
+                        "2000000"
+                    }
+                )
+            }
+            val selectedMonitorBaudRate = monitorBaudDraft.value.toIntOrNull()?.takeIf { it > 0 }
             val canDisconnectMonitor = monitorState.connectionState == MonitorConnectionState.Monitoring ||
                 monitorState.connectionState == MonitorConnectionState.Connecting ||
                 monitorState.connectionState == MonitorConnectionState.Tunneling ||
@@ -404,10 +468,12 @@ fun AppShell(
                         MonitorPrimaryAction(
                             canDisconnect = canDisconnectMonitor,
                             selectedDevice = selectedMonitorDevice,
+                            selectedBaudRate = selectedMonitorBaudRate,
                             onConnect = { device ->
                                 if (!isMonitorReviewState) {
+                                    val baudRate = selectedMonitorBaudRate ?: return@MonitorPrimaryAction
                                     scope.launch {
-                                        runtime.connectMonitor(device, baudRate = 2_000_000)
+                                        runtime.connectMonitor(device, baudRate = baudRate)
                                     }
                                 }
                             },
@@ -432,7 +498,9 @@ fun AppShell(
                         onSetMonitorLineEnding = { _ -> },
                         selectedDeviceIdOverride = selectedMonitorDeviceId.value,
                         onSelectedDeviceIdChange = { selectedMonitorDeviceId.value = it },
-                        baudLabel = "115200",
+                        baudRateDraft = monitorBaudDraft.value,
+                        onBaudRateDraftChange = { monitorBaudDraft.value = it },
+                        baudEditable = false,
                         showPrimaryAction = false
                     )
                 } else {
@@ -441,6 +509,11 @@ fun AppShell(
                         onBack = {},
                         selectedDeviceIdOverride = selectedMonitorDeviceId.value,
                         onSelectedDeviceIdChange = { selectedMonitorDeviceId.value = it },
+                        baudRateDraft = monitorBaudDraft.value,
+                        onBaudRateDraftChange = { monitorBaudDraft.value = it },
+                        baudEditable = monitorState.owner != SessionOwner.Monitor &&
+                            monitorState.connectionState != MonitorConnectionState.Monitoring &&
+                            monitorState.connectionState != MonitorConnectionState.Connecting,
                         showPrimaryAction = false
                     )
                 }
@@ -468,6 +541,12 @@ fun AppShell(
                 it.deviceId == selectedTunnelDeviceId.value
             }
             val selectedTunnelBaudRate = tunnelBaudDraft.value.toIntOrNull()?.takeIf { it > 0 }
+            val tunnelActionModel = AppShell.tunnelPrimaryActionModel(
+                selectedDevice = selectedTunnelDevice,
+                selectedBaudRate = selectedTunnelBaudRate,
+                owner = tunnelState.owner,
+                connectionState = tunnelState.connectionState
+            )
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
                 sessionOwner = runtimeState.owner,
@@ -484,17 +563,20 @@ fun AppShell(
                 },
                 bottomAction = {
                     TaskPrimaryButton(
-                        text = "Connect",
-                        enabled = selectedTunnelDevice != null &&
-                            selectedTunnelBaudRate != null &&
-                            tunnelState.owner != SessionOwner.Flash,
+                        text = tunnelActionModel.text,
+                        enabled = tunnelActionModel.enabled,
+                        destructive = tunnelActionModel.text == "Disconnect",
                         modifier = Modifier.testTag("tunnel_primary_action")
                     ) {
                         if (debugLaunchRequest.tunnelReviewState != ScreenReviewState.Prototype) {
-                            val device = selectedTunnelDevice ?: return@TaskPrimaryButton
-                            val baudRate = selectedTunnelBaudRate ?: return@TaskPrimaryButton
-                            scope.launch {
-                                runtime.connectTunnel(device, currentBaseUrl.value.orEmpty(), baudRate = baudRate)
+                            if (tunnelActionModel.text == "Disconnect") {
+                                runtime.disconnect()
+                            } else {
+                                val device = selectedTunnelDevice ?: return@TaskPrimaryButton
+                                val baudRate = selectedTunnelBaudRate ?: return@TaskPrimaryButton
+                                scope.launch {
+                                    runtime.connectTunnel(device, currentBaseUrl.value.orEmpty(), baudRate = baudRate)
+                                }
                             }
                         }
                     }
@@ -552,6 +634,7 @@ fun AppShell(
             } else {
                 runtimeState
             }
+            val flashProjectRefreshVersion = remember { mutableStateOf(0) }
             val flashProjectRepositoryState = if (debugLaunchRequest.flashReviewState == ScreenReviewState.Prototype) {
                 prototypeFlashProjectState()
             } else {
@@ -560,7 +643,8 @@ fun AppShell(
             val flashProjectState by produceState(
                 initialValue = flashProjectRepositoryState ?: ProjectListUiState(),
                 key1 = currentBaseUrl.value,
-                key2 = debugLaunchRequest.flashReviewState
+                key2 = debugLaunchRequest.flashReviewState,
+                key3 = flashProjectRefreshVersion.value
             ) {
                 value = flashProjectRepositoryState ?: presenterLoadProjects(
                     presenter = ProjectListPresenter(projectRepository),
@@ -647,6 +731,28 @@ fun AppShell(
                 it.deviceId == selectedFlashDeviceId.value
             }
             val selectedFlashProject = flashProjectState.projects.firstOrNull { it.id == selectedFlashProjectId }
+            val flashBaudDraft = rememberSaveable(
+                debugLaunchRequest.flashReviewState,
+                selectedFlashProjectId,
+                selectedLocalPackage
+            ) {
+                mutableStateOf(
+                    when (val selection = selectedLocalPackage) {
+                        is LocalFlashPackageUiState.Ready -> selection.flashPackage.baudRate.toString()
+                        else -> selectedFlashProject?.baudRate?.toString() ?: "2000000"
+                    }
+                )
+            }
+            val flashReady = (selectedFlashProject != null && selectedFlashProject.isFlashReady) ||
+                selectedLocalPackage is LocalFlashPackageUiState.Ready
+            val selectedFlashBaudRate = flashBaudDraft.value.toIntOrNull()?.takeIf { it > 0 }
+            val flashActionModel = AppShell.flashPrimaryActionModel(
+                selectedDevice = selectedFlashDevice,
+                selectedBaudRate = selectedFlashBaudRate,
+                isFlashReady = flashReady,
+                owner = flashState.owner,
+                connectionState = flashState.connectionState
+            )
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
                 sessionOwner = flashState.owner,
@@ -663,35 +769,35 @@ fun AppShell(
                 },
                 bottomAction = {
                     TaskPrimaryButton(
-                        text = "Start flash",
-                        enabled = selectedFlashDevice != null &&
-                            (
-                                (selectedFlashProject != null && selectedFlashProject.isFlashReady) ||
-                                    selectedLocalPackage is LocalFlashPackageUiState.Ready
-                                ) &&
-                            flashState.owner != SessionOwner.Tunnel,
+                        text = flashActionModel.text,
+                        enabled = flashActionModel.enabled,
+                        destructive = flashActionModel.text == "Cancel flash",
                         modifier = Modifier.testTag("flash_primary_action")
                     ) {
                         if (debugLaunchRequest.flashReviewState != ScreenReviewState.Prototype) {
-                            val device = selectedFlashDevice ?: return@TaskPrimaryButton
-                            scope.launch {
-                                when (val selection = selectedLocalPackage) {
-                                    is LocalFlashPackageUiState.Ready -> {
-                                        runtime.startFlash(
-                                            device = device,
-                                            assets = selection.flashPackage.assets,
-                                            eraseMode = selection.flashPackage.erase,
-                                            baudRate = selection.flashPackage.baudRate
-                                        )
-                                    }
-                                    else -> {
-                                        val project = selectedFlashProject ?: return@launch
-                                        runtime.startFlash(
-                                            device = device,
-                                            baseUrl = currentBaseUrl.value.orEmpty(),
-                                            project = project,
-                                            baudRate = project.baudRate
-                                        )
+                            if (flashActionModel.text == "Cancel flash") {
+                                runtime.cancelFlash()
+                            } else {
+                                val device = selectedFlashDevice ?: return@TaskPrimaryButton
+                                scope.launch {
+                                    when (val selection = selectedLocalPackage) {
+                                        is LocalFlashPackageUiState.Ready -> {
+                                            runtime.startFlash(
+                                                device = device,
+                                                assets = selection.flashPackage.assets,
+                                                eraseMode = selection.flashPackage.erase,
+                                                baudRate = selectedFlashBaudRate ?: return@launch
+                                            )
+                                        }
+                                        else -> {
+                                            val project = selectedFlashProject ?: return@launch
+                                            runtime.startFlash(
+                                                device = device,
+                                                baseUrl = currentBaseUrl.value.orEmpty(),
+                                                project = project,
+                                                baudRate = selectedFlashBaudRate ?: return@launch
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -725,6 +831,13 @@ fun AppShell(
                             }
                         }
                     },
+                    onRefreshProjects = if (debugLaunchRequest.flashReviewState == ScreenReviewState.Prototype) {
+                        {}
+                    } else {
+                        {
+                            flashProjectRefreshVersion.value += 1
+                        }
+                    },
                     onStartFlash = {},
                     onDownloadPackage = {
                         if (debugLaunchRequest.flashReviewState != ScreenReviewState.Prototype) {
@@ -754,6 +867,8 @@ fun AppShell(
                     connectionState = flashState.connectionState,
                     selectedDeviceId = selectedFlashDeviceId.value,
                     onSelectDevice = { selectedFlashDeviceId.value = it },
+                    baudRateDraft = flashBaudDraft.value,
+                    onBaudRateDraftChange = { flashBaudDraft.value = it },
                     showPrimaryAction = false
                 )
                 if (showFlashSourcePicker.value) {
@@ -1117,10 +1232,11 @@ private fun TaskNavigationPill(
                 modifier = Modifier.height(22.dp)
             )
             Text(
-                text = label.uppercase(),
+                text = label,
                 color = contentColor,
                 style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                maxLines = 1
             )
         }
     }

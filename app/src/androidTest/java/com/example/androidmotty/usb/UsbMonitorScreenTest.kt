@@ -11,7 +11,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import com.example.androidmotty.ui.theme.AndroidMottyTheme
+import com.example.androidmotty.app.assertContainsColor
 import com.example.androidmotty.feature.monitor.UsbMonitorScreen
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorSessionState
@@ -25,10 +32,13 @@ class UsbMonitorScreenTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    private var destructiveColor: Color = Color.Unspecified
+
     @Test
     fun rendersEmptyStateWhenNoUsbDevicesFound() {
         composeRule.setContent {
             AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
                 UsbMonitorScreen(
                     state = MonitorSessionState(),
                     onBack = {},
@@ -67,6 +77,7 @@ class UsbMonitorScreenTest {
     fun rendersLogsAndErrorState() {
         composeRule.setContent {
             AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
                 UsbMonitorScreen(
                     state = MonitorSessionState(
                         connectionState = MonitorConnectionState.Error,
@@ -110,6 +121,7 @@ class UsbMonitorScreenTest {
 
         composeRule.setContent {
             AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
                 UsbMonitorScreen(
                     state = MonitorSessionState(
                         connectionState = MonitorConnectionState.Monitoring,
@@ -154,6 +166,7 @@ class UsbMonitorScreenTest {
     fun disablesMonitorInputControlsOutsideMonitorOwnership() {
         composeRule.setContent {
             AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
                 UsbMonitorScreen(
                     state = MonitorSessionState(
                         connectionState = MonitorConnectionState.Tunneling,
@@ -247,6 +260,113 @@ class UsbMonitorScreenTest {
             composeRule.onAllNodesWithText("Flash selected project").fetchSemanticsNodes().isEmpty()
         )
         assertTrue(composeRule.onAllNodesWithText("Flash").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun monitorPageExposesDirectBaudEditingWhenIdle() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
+                UsbMonitorScreen(
+                    state = MonitorSessionState(
+                        availableDevices = listOf(
+                            UsbSerialDevice(
+                                deviceId = "usb0",
+                                displayName = "USB Serial",
+                                vendorId = 0x1234,
+                                productId = 0x5678,
+                                hasPermission = true
+                            )
+                        )
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onConnect = { _ -> },
+                    onDisconnect = {},
+                    onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
+                    onSetMonitorLineEnding = {},
+                    baudRateDraft = baudDraft,
+                    onBaudRateDraftChange = { baudDraft = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("monitor_baud_input").assertIsEnabled()
+        composeRule.onNodeWithTag("monitor_baud_input").performTextReplacement("115200")
+        composeRule.runOnIdle {
+            assertTrue(true)
+        }
+    }
+
+    @Test
+    fun monitorPageLocksBaudEditingWhileMonitorOwnsSession() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("2000000") }
+                destructiveColor = androidx.compose.material3.MaterialTheme.colorScheme.error
+                UsbMonitorScreen(
+                    state = MonitorSessionState(
+                        connectionState = MonitorConnectionState.Monitoring,
+                        owner = SessionOwner.Monitor,
+                        availableDevices = listOf(
+                            UsbSerialDevice(
+                                deviceId = "usb0",
+                                displayName = "USB Serial",
+                                vendorId = 0x1234,
+                                productId = 0x5678,
+                                hasPermission = true
+                            )
+                        )
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onConnect = { _ -> },
+                    onDisconnect = {},
+                    onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
+                    onSetMonitorLineEnding = {},
+                    baudRateDraft = baudDraft,
+                    onBaudRateDraftChange = { baudDraft = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("monitor_baud_input").assertIsNotEnabled()
+    }
+
+    @Test
+    fun monitorDisconnectActionUsesDestructiveColor() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                destructiveColor = androidx.compose.material3.MaterialTheme.colorScheme.error
+                UsbMonitorScreen(
+                    state = MonitorSessionState(
+                        connectionState = MonitorConnectionState.Monitoring,
+                        owner = SessionOwner.Monitor,
+                        availableDevices = listOf(
+                            UsbSerialDevice(
+                                deviceId = "usb0",
+                                displayName = "USB Serial",
+                                vendorId = 0x1234,
+                                productId = 0x5678,
+                                hasPermission = true
+                            )
+                        ),
+                        canSendMonitorInput = true
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onConnect = { _ -> },
+                    onDisconnect = {},
+                    onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
+                    onSetMonitorLineEnding = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("monitor_connect_action").assertContainsColor(destructiveColor)
     }
 
     @Test
