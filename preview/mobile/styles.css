@@ -20,6 +20,11 @@ body {
   padding: 16px 18px 164px;
 }
 
+.phone-shell-task {
+  padding-top: 32px;
+  padding-bottom: 188px;
+}
+
 .shell-header,
 .card {
   border-radius: 28px;
@@ -103,6 +108,21 @@ h1 {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.phone-shell-task .primary-action {
+  position: fixed;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  width: min(354px, calc(100vw - 36px));
+  z-index: 5;
+  margin-top: 0;
+}
+
+.primary-action-disabled {
+  background: rgba(64, 74, 92, 0.92);
+  color: rgba(244, 247, 251, 0.42);
 }
 
 .phone-shell-monitor {
@@ -201,6 +221,10 @@ h1 {
   letter-spacing: 0.04em;
 }
 
+.monitor-permission-granted {
+  color: #4fb3ff;
+}
+
 .ghost-action,
 .terminal-chip,
 .terminal-action {
@@ -218,9 +242,18 @@ h1 {
   color: #9eb4cc;
 }
 
+.ghost-action svg {
+  width: 24px;
+  height: 24px;
+}
+
 .monitor-terminal {
   padding: 0;
   overflow: hidden;
+}
+
+.monitor-terminal-toolbar {
+  padding: 18px 18px 0;
 }
 
 .monitor-console {
@@ -259,9 +292,210 @@ h1 {
   padding: 16px 18px;
 }
 
+.terminal-chip-clear {
+  min-width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.terminal-chip-clear svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  fill: none;
+}
+
 .terminal-action {
   min-width: 72px;
   padding: 14px 0;
+}
+
+.support-copy,
+.error-copy,
+.artifact-line,
+.settings-copy,
+.settings-supporting-text {
+  margin: 0;
+  color: #9eb4cc;
+}
+
+.support-copy-spaced {
+  margin-top: 18px;
+}
+
+.endpoint-card,
+.task-status-card,
+.flash-project-card,
+.settings-form-card {
+  padding: 18px;
+}
+
+.endpoint-row,
+.flash-header-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.feature-glyph,
+.terminal-chip-clear svg {
+  color: #9eb4cc;
+}
+
+.feature-glyph svg {
+  width: 24px;
+  height: 24px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.endpoint-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.endpoint-label,
+.route-title,
+.settings-card-title {
+  margin: 0;
+  color: #f4f7fb;
+  font-weight: 700;
+}
+
+.endpoint-label {
+  color: #9eb4cc;
+  font-size: 14px;
+}
+
+.endpoint-value {
+  margin: 8px 0 0;
+  color: #f4f7fb;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 18px;
+}
+
+.metric-pill-row {
+  display: flex;
+  gap: 18px;
+}
+
+.metric-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 118px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: rgba(44, 60, 84, 0.9);
+  color: #f4f7fb;
+  border: 1px solid rgba(113, 162, 212, 0.12);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.metric-pill-active {
+  border-color: rgba(79, 179, 255, 0.62);
+  background: rgba(37, 75, 117, 0.78);
+}
+
+.status-stack,
+.artifact-stack {
+  display: grid;
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.status-line,
+.artifact-line {
+  padding: 18px 16px;
+  border-radius: 22px;
+  background: rgba(44, 60, 84, 0.9);
+  color: #f4f7fb;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 16px;
+}
+
+.flash-project-card {
+  display: grid;
+  gap: 18px;
+}
+
+.flash-refresh {
+  padding: 6px;
+}
+
+.error-copy {
+  color: #ff8686;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.route-title {
+  color: #4fb3ff;
+  font-size: 20px;
+  line-height: 1.1;
+  margin-bottom: 18px;
+}
+
+.settings-form-card {
+  display: grid;
+  gap: 18px;
+}
+
+.settings-card-title {
+  font-size: 28px;
+}
+
+.settings-input-shell {
+  position: relative;
+  padding: 18px 16px 20px;
+  border-radius: 14px;
+  border: 1px solid rgba(52, 88, 133, 0.94);
+  background: rgba(28, 41, 62, 0.72);
+}
+
+.settings-input-label {
+  position: absolute;
+  top: -12px;
+  left: 18px;
+  margin: 0;
+  padding: 0 10px;
+  background: #15223a;
+  color: #9eb4cc;
+  font-size: 13px;
+}
+
+.settings-input-value {
+  margin: 18px 0 0;
+  color: #f4f7fb;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 22px;
+}
+
+.settings-supporting-text {
+  font-size: 14px;
+}
+
+.settings-copy {
+  color: #c5d6e8;
+  font-size: 18px;
+}
+
+.settings-copy-secondary {
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.primary-action-inline {
+  position: static;
+  transform: none;
+  width: 100%;
+  margin-top: 10px;
 }
 
 .bottom-nav {

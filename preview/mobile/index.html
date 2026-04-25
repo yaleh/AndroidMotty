@@ -17,14 +17,17 @@
               "deviceLabel": "No device selected",
               "baudLabel": "2000000",
               "permissionLabel": "PERMISSION PENDING",
+              "emptyText": "No serial target detected.",
               "contentBody": [
                 "Monitor idle.",
                 "Session owner: none.",
                 "Waiting for serial output..."
               ],
+              "clearActionLabel": "Clear",
               "lineEnding": "LF",
               "placeholder": "Connect to send commands",
-              "primaryAction": "CONNECT"
+              "primaryAction": "CONNECT",
+              "primaryDisabled": true
             },
             "prototype": {
               "deviceLabel": "1A86:7523 bl616",
@@ -60,26 +63,24 @@
           "defaultState": "runtime",
           "states": {
             "runtime": {
-              "eyebrow": "Tunnel",
-              "topCardTitle": "Serial target",
-              "subtitle": "No device selected",
-              "summary": ["2000000", "UNLOCKED"],
+              "deviceLabel": "No device selected",
+              "baudLabel": "2000000",
+              "permissionLabel": "PERMISSION PENDING",
+              "emptyText": "No serial target detected.",
               "endpointLabel": "http://localhost",
-              "contentTitle": "Tunnel link",
-              "contentBody": ["Inbound 0/0B", "Outbound 0/0B", "Last event: No tunnel activity yet"],
-              "primaryAction": "Start tunnel"
+              "statusMetrics": ["In 0/0B", "Out 0/0B"],
+              "statusLines": ["No tunnel activity yet", "No tunnel error"],
+              "primaryAction": "CONNECT",
+              "primaryDisabled": true
             },
             "prototype": {
-              "eyebrow": "Tunnel",
-              "topCardTitle": "Serial target",
-              "subtitle": "1A86:7523 bl616",
-              "summary": ["115200", "PERMISSION GRANTED"],
+              "deviceLabel": "1A86:7523 bl616",
+              "baudLabel": "115200",
+              "permissionLabel": "PERMISSION GRANTED",
               "endpointLabel": "https://api.motty.local:8443",
-              "contentTitle": "Tunnel status",
-              "contentBody": ["socket: connected", "serial: reconnecting", "last error: timeout"],
-              "secondaryTitle": "Bridge log",
-              "secondaryBody": ["opened", "reconnecting..."],
-              "primaryAction": "Connect"
+              "statusMetrics": ["In 4/128B", "Out 3/96B"],
+              "statusLines": ["Tunnel bridge active", "No tunnel error"],
+              "primaryAction": "DISCONNECT"
             }
           }
         },
@@ -87,27 +88,26 @@
           "defaultState": "runtime",
           "states": {
             "runtime": {
-              "eyebrow": "Flash",
-              "topCardTitle": "Serial target",
-              "subtitle": "No device selected",
-              "summary": ["No project", "PENDING"],
+              "deviceLabel": "No device selected",
+              "baudLabel": "2000000",
+              "permissionLabel": "PERMISSION PENDING",
+              "emptyText": "No serial target detected.",
               "endpointLabel": "http://localhost",
-              "contentTitle": "Project readiness",
-              "contentBody": ["No project selected", "No artifact summary yet", "Progress appears after flashing starts"],
-              "primaryAction": "Start flash"
+              "projectLabel": "No project available",
+              "projectError": "Failed to connect to localhost/127.0.0.1:80",
+              "primaryAction": "Start flash",
+              "primaryDisabled": true
             },
             "prototype": {
-              "eyebrow": "Flash",
-              "topCardTitle": "Serial target",
-              "subtitle": "1A86:7523 bl616",
-              "summary": ["115200", "READY TO FLASH"],
+              "deviceLabel": "1A86:7523 bl616",
+              "baudLabel": "115200",
+              "permissionLabel": "PERMISSION GRANTED",
               "endpointLabel": "https://api.motty.local:8443",
-              "contentTitle": "Project",
-              "contentBody": ["bl616-main_v1.2", "Artifacts: 3", "Erase: chip erase"],
-              "secondaryTitle": "Progress",
-              "secondaryBody": ["phase: write", "62%", "detail: 0x2300"],
-              "tertiaryTitle": "Artifacts",
-              "tertiaryBody": [
+              "projectLabel": "bl616-main_v1.2",
+              "projectSummary": "Artifacts: 3    Erase: chip erase",
+              "progressLine": "Write 62%  0x2300",
+              "artifactLines": [
+                "Package: bl616-main_v1.2.zip",
                 "Boot2  boot2_bl616_isp_release_v8.1.8.bin  0x000000",
                 "Partition  partition.bin  0x00E000",
                 "Application  webesp_bl616.bin  0x010000"
@@ -117,13 +117,14 @@
           }
         },
         "settings": {
-          "eyebrow": "Settings",
-          "topCardTitle": "Environment",
-          "subtitle": "Service endpoint",
-          "summary": ["Config editable", "No execution CTA"],
-          "contentTitle": "Environment",
-          "contentBody": ["Configure the base URL", "Settings shares shell tokens without imitating execution pages"],
-          "primaryAction": "Save settings"
+          "title": "Settings",
+          "cardTitle": "Service endpoint",
+          "fieldLabel": "Base URL",
+          "fieldValue": "http://localhost",
+          "supportingText": "http://localhost",
+          "fallbackText": "Default fallback: http://localhost",
+          "reachabilityText": "Reachability depends on device networking or port forwarding.",
+          "primaryAction": "Save and continue"
         }
       }
     </script>

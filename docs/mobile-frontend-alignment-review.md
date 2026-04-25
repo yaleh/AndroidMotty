@@ -103,6 +103,75 @@ Result:
 
 - the implementation is aligned with the proposal and plan, with only hardware-dependent runtime checks remaining manual by design.
 
+## 2026-04-25 Preview Realignment Closure
+
+Plan and governing docs:
+
+- `docs/plans/005-mobile-frontend-alignment.md`
+- `docs/proposals/proposal-mobile-frontend-alignment.md`
+
+Current evidence summary:
+
+- preview runtime evidence:
+  - `.codex-artifacts/2026-04-25-preview-monitor-runtime-current.png`
+  - `.codex-artifacts/2026-04-25-preview-tunnel-runtime-current.png`
+  - `.codex-artifacts/2026-04-25-preview-flash-runtime-current.png`
+  - `.codex-artifacts/2026-04-25-preview-settings-current.png`
+- Android runtime evidence reused for comparison:
+  - `.codex-artifacts/2026-04-25-emulator-monitor-runtime-current.png`
+  - `.codex-artifacts/2026-04-25-emulator-tunnel-runtime-current.png`
+  - `.codex-artifacts/2026-04-25-emulator-flash-runtime-current.png`
+  - `.codex-artifacts/2026-04-25-emulator-settings-current.png`
+
+Viewport and launch setup:
+
+- browser preview: `http://127.0.0.1:3004/`
+- viewport: `390x844`
+- emulator route launches used for Android evidence:
+  - `androidmotty://debug/launch?route=monitor`
+  - `androidmotty://debug/launch?route=tunnel`
+  - `androidmotty://debug/launch?route=flash`
+  - `androidmotty://debug/launch?route=config`
+
+Concrete drift found before implementation:
+
+- preview `tunnel`, `flash`, and `settings` were still rendered through an older generic card template that no longer matched Android route structure.
+- preview `flash` still showed a legacy `Project readiness` mock instead of the current Android project selector and runtime error state.
+- preview `settings` still showed an abstract environment card rather than the current Android `Service endpoint` form route.
+- preview `monitor` runtime omitted the Android empty-state helper line, clear-history affordance, and disabled primary-action treatment.
+- preview idle execution pages still rendered bright enabled CTAs while Android correctly showed disabled actions in the current runtime state.
+
+TDD and validation executed:
+
+- `.\gradlew.bat --no-daemon :app:testDebugUnitTest --tests com.example.androidmotty.app.MobilePreviewCatalogTest --tests com.example.androidmotty.app.PreviewEndpointRenderingTest`
+- `.\gradlew.bat --no-daemon :app:testDebugUnitTest`
+
+Implementation result:
+
+- replaced the non-monitor generic preview renderer with screen-specific `tunnel`, `flash`, and `settings` renderers in `preview/mobile/app.js`.
+- updated `preview/mobile/index.html` runtime catalogs so `tunnel`, `flash`, and `settings` reflect the current Android information architecture and copy direction.
+- added preview-state coverage for runtime-disabled primary actions and richer screen-specific state payloads.
+- tightened `monitor` runtime preview so it now shows the empty-state helper line, `Clear` affordance, and disabled `CONNECT` CTA consistent with Android idle state.
+- extended `preview/mobile/styles.css` with route-specific layout, status-card, form-card, and disabled-action styling that matches the current Android shell more closely.
+
+Fresh evidence review:
+
+- `monitor` now aligns structurally with Android runtime: top device card, empty-state helper line, terminal card with clear action, terminal footer, disabled bottom CTA, and four-item bottom nav.
+- `tunnel` now aligns structurally with Android runtime: serial target card, endpoint card, metric row plus two status lines, disabled `CONNECT`, and bottom nav.
+- `flash` now aligns structurally with Android runtime: serial target card, endpoint card, project selector row with refresh, runtime error text, disabled `START FLASH`, and bottom nav.
+- `settings` now aligns structurally with Android runtime: top route title, endpoint form card, labeled input shell, fallback and reachability copy, in-card primary action, and shared bottom nav.
+
+Residual drift after closure:
+
+- preview remains intentionally schematic for fine Material details such as icon weight, exact spacing, and some typography metrics.
+- no remaining structural mismatch was found between preview runtime and the current Android runtime implementation.
+
+Architect disposition:
+
+- Stage 1 complete: preview `tunnel`, `flash`, and `settings` no longer rely on the obsolete generic runtime card model.
+- Stage 2 complete: preview `monitor` and idle execution CTA states now reflect current Android runtime structure and affordance state.
+- Final disposition for this closure: complete for preview-realignment scope. The repository-owned preview once again reflects the current Android UI implementation at the level required for browser review and architecture decisions.
+
 ## 2026-04-20 Monitor Iteration
 
 Artifacts reviewed in this iteration:
