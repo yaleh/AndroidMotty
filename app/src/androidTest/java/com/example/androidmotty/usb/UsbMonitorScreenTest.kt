@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -11,7 +13,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -263,10 +266,52 @@ class UsbMonitorScreenTest {
     }
 
     @Test
-    fun monitorPageExposesDirectBaudEditingWhenIdle() {
+    fun monitorPageExposesCommonBaudSelectorWhenIdle() {
+        var baudDraft = "2000000"
         composeRule.setContent {
             AndroidMottyTheme {
-                var baudDraft by remember { mutableStateOf("2000000") }
+                var localBaudDraft by remember { mutableStateOf(baudDraft) }
+                UsbMonitorScreen(
+                    state = MonitorSessionState(
+                        availableDevices = listOf(
+                            UsbSerialDevice(
+                                deviceId = "usb0",
+                                displayName = "USB Serial",
+                                vendorId = 0x1234,
+                                productId = 0x5678,
+                                hasPermission = true
+                            )
+                        )
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onConnect = { _ -> },
+                    onDisconnect = {},
+                    onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
+                    onSetMonitorLineEnding = {},
+                    baudRateDraft = localBaudDraft,
+                    onBaudRateDraftChange = {
+                        localBaudDraft = it
+                        baudDraft = it
+                    }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("monitor_baud_input").assertIsEnabled()
+        composeRule.onNodeWithTag("monitor_baud_input").performClick()
+        composeRule.onNodeWithText("115200").performClick()
+        composeRule.runOnIdle {
+            assertEquals("115200", baudDraft)
+        }
+    }
+
+    @Test
+    fun monitorPagePreservesNonPresetBaudInSelector() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                var baudDraft by remember { mutableStateOf("1500000") }
                 UsbMonitorScreen(
                     state = MonitorSessionState(
                         availableDevices = listOf(
@@ -292,11 +337,9 @@ class UsbMonitorScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag("monitor_baud_input").assertIsEnabled()
-        composeRule.onNodeWithTag("monitor_baud_input").performTextReplacement("115200")
-        composeRule.runOnIdle {
-            assertTrue(true)
-        }
+        assertTrue(composeRule.onAllNodesWithText("1500000").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithTag("monitor_baud_input").performClick()
+        assertTrue(composeRule.onAllNodesWithText("1500000").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
@@ -397,5 +440,97 @@ class UsbMonitorScreenTest {
         composeRule.onNodeWithTag("monitor_clear_history_action").performClick()
 
         assertEquals(1, cleared)
+    }
+
+    @Test
+    fun monitorConsoleOwnsScrollWhileDeviceAndFooterStayFixed() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                UsbMonitorScreen(
+                    state = MonitorSessionState(
+                        connectionState = MonitorConnectionState.Monitoring,
+                        owner = SessionOwner.Monitor,
+                        logs = (1..80).map { "rx line $it" },
+                        canSendMonitorInput = true
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onConnect = { _ -> },
+                    onDisconnect = {},
+                    onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
+                    onSetMonitorLineEnding = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("monitor_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_device_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_console_surface").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_console_output").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_console_input_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_console_controls_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_connect_action").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("monitor_console_output")
+            .assert(hasScrollAction())
+        composeRule.onNodeWithTag("monitor_screen")
+            .assert(isNotScrollable())
+
+        val deviceTop = composeRule.onNodeWithTag("monitor_device_panel").getUnclippedBoundsInRoot().top
+        val inputTop = composeRule.onNodeWithTag("monitor_console_input_row").getUnclippedBoundsInRoot().top
+        val controlsTop = composeRule.onNodeWithTag("monitor_console_controls_row").getUnclippedBoundsInRoot().top
+        val actionTop = composeRule.onNodeWithTag("monitor_connect_action").getUnclippedBoundsInRoot().top
+        val outputBounds = composeRule.onNodeWithTag("monitor_console_output").getUnclippedBoundsInRoot()
+
+        assertTrue(outputBounds.top > deviceTop)
+        assertTrue(inputTop > outputBounds.top)
+        assertTrue(controlsTop > inputTop)
+        assertTrue(actionTop > controlsTop)
+    }
+
+    @Test
+    fun monitorClearActionLivesInFooterControlsBelowInput() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                UsbMonitorScreen(
+                    state = MonitorSessionState(
+                        connectionState = MonitorConnectionState.Monitoring,
+                        owner = SessionOwner.Monitor,
+                        logs = listOf("boot ok"),
+                        canSendMonitorInput = true
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onConnect = { _ -> },
+                    onDisconnect = {},
+                    onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
+                    onSetMonitorLineEnding = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("monitor_console_controls_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("monitor_clear_history_action").assertIsDisplayed()
+
+        val outputBottom = composeRule.onNodeWithTag("monitor_console_output").getUnclippedBoundsInRoot().bottom
+        val inputTop = composeRule.onNodeWithTag("monitor_console_input_row").getUnclippedBoundsInRoot().top
+        val controlsTop = composeRule.onNodeWithTag("monitor_console_controls_row").getUnclippedBoundsInRoot().top
+        val clearTop = composeRule.onNodeWithTag("monitor_clear_history_action").getUnclippedBoundsInRoot().top
+
+        assertTrue(inputTop >= outputBottom)
+        assertTrue(controlsTop >= inputTop)
+        assertTrue(clearTop >= controlsTop)
+    }
+
+    private fun hasScrollAction(): SemanticsMatcher {
+        return SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy)
+    }
+
+    private fun isNotScrollable(): SemanticsMatcher {
+        return SemanticsMatcher("is not scrollable") { node ->
+            !node.config.contains(SemanticsActions.ScrollBy)
+        }
     }
 }

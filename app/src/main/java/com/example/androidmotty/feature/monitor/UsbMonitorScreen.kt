@@ -1,10 +1,12 @@
 package com.example.androidmotty.feature.monitor
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -13,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -21,18 +25,15 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,16 +48,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.input.KeyboardType
-import com.example.androidmotty.app.MetricRow
+import com.example.androidmotty.app.BaudRateSelector
 import com.example.androidmotty.app.SelectableDeviceCard
-import com.example.androidmotty.app.TaskPageFrame
 import com.example.androidmotty.app.TaskPrimaryButton
 import com.example.androidmotty.app.formatDeviceIdentity
+import com.example.androidmotty.app.ShellLayoutSpec
 import com.example.androidmotty.app.DebugDiagnostics
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorLineEnding
@@ -154,9 +153,12 @@ fun UsbMonitorScreen(
         state.connectionState == MonitorConnectionState.Flashing ||
         state.connectionState == MonitorConnectionState.ReconnectingTunnel
 
-    TaskPageFrame(
-        title = "Monitor",
-        subtitle = "Keep live serial work dense, readable, and local to the monitor task."
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(ShellLayoutSpec.routePadding)
+            .testTag("monitor_screen"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         MonitorDevicePanel(
             state = state,
@@ -180,7 +182,8 @@ fun UsbMonitorScreen(
                 onClearMonitorHistory()
                 monitorInputDraft = TextFieldValue("")
             },
-            onSetLineEnding = onSetMonitorLineEnding
+            onSetLineEnding = onSetMonitorLineEnding,
+            modifier = Modifier.weight(1f)
         )
         if (showPrimaryAction) {
             MonitorPrimaryAction(
@@ -379,28 +382,13 @@ private fun MonitorBaudField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp
-    ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = { updated ->
-                if (updated.all(Char::isDigit)) {
-                    onValueChange(updated)
-                }
-            },
-            enabled = enabled,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("monitor_baud_input"),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-        )
-    }
+    BaudRateSelector(
+        value = value,
+        enabled = enabled,
+        onValueChange = onValueChange,
+        tag = "monitor_baud_input",
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -410,42 +398,26 @@ private fun MonitorConsolePanel(
     onDraftChange: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
     onClearHistory: () -> Unit,
-    onSetLineEnding: (MonitorLineEnding) -> Unit
+    onSetLineEnding: (MonitorLineEnding) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val canClearHistory = state.logs.isNotEmpty() || !state.lastMonitorSendError.isNullOrBlank()
+    val outputScrollState = rememberScrollState()
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("monitor_console_surface"),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface
     ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                OutlinedButton(
-                    onClick = onClearHistory,
-                    enabled = canClearHistory,
-                    modifier = Modifier.testTag("monitor_clear_history_action"),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.DeleteSweep,
-                        contentDescription = "Clear monitor history",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Clear")
-                }
-            }
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 180.dp)
+                    .weight(1f)
+                    .verticalScroll(outputScrollState)
                     .padding(horizontal = 16.dp, vertical = 16.dp)
                     .testTag("monitor_console_output"),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -479,6 +451,8 @@ private fun MonitorConsolePanel(
                 draft = draft,
                 onDraftChange = onDraftChange,
                 onSend = onSend,
+                canClearHistory = canClearHistory,
+                onClearHistory = onClearHistory,
                 onSetLineEnding = onSetLineEnding
             )
         }
@@ -504,94 +478,125 @@ private fun MonitorInputSection(
     draft: TextFieldValue,
     onDraftChange: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
+    canClearHistory: Boolean,
+    onClearHistory: () -> Unit,
     onSetLineEnding: (MonitorLineEnding) -> Unit
 ) {
     val controlsEnabled = state.canSendMonitorInput
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("monitor_console_footer"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = ">",
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary,
-            fontFamily = FontFamily.Monospace
-        )
-        BasicTextField(
-            value = draft,
-            onValueChange = onDraftChange,
-            enabled = controlsEnabled,
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .testTag("monitor_console_input"),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                color = MaterialTheme.colorScheme.onSurface,
-                fontFamily = FontFamily.Monospace
-            ),
-            decorationBox = { innerTextField ->
-                Box {
-                    if (draft.text.isEmpty()) {
-                        Text(
-                            text = if (controlsEnabled) "Type command" else "Connect to send commands",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
-                    innerTextField()
-                }
-            }
-        )
-        Surface(
-            onClick = { onSetLineEnding(nextMonitorLineEnding(state.monitorLineEnding)) },
-            enabled = controlsEnabled,
-            modifier = Modifier
-                .width(68.dp)
-                .testTag("monitor_line_ending_chip"),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
-            )
+                .fillMaxWidth()
+                .testTag("monitor_console_input_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
+            Text(
+                text = ">",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontFamily = FontFamily.Monospace
+            )
+            BasicTextField(
+                value = draft,
+                onValueChange = onDraftChange,
+                enabled = controlsEnabled,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 14.dp),
-                contentAlignment = Alignment.Center
+                    .weight(1f)
+                    .testTag("monitor_console_input"),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontFamily = FontFamily.Monospace
+                ),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (draft.text.isEmpty()) {
+                            Text(
+                                text = if (controlsEnabled) "Type command" else "Connect to send commands",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Clip
+                            )
+                        }
+                        innerTextField()
+                    }
+                }
+            )
+            Button(
+                onClick = onSend,
+                enabled = controlsEnabled && draft.text.isNotBlank(),
+                modifier = Modifier
+                    .width(64.dp)
+                    .testTag("monitor_send_action"),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
-                Text(
-                    state.monitorLineEnding.name,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.titleSmall
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = "Send command"
                 )
             }
         }
-        Button(
-            onClick = onSend,
-            enabled = controlsEnabled && draft.text.isNotBlank(),
+        Row(
             modifier = Modifier
-                .width(64.dp)
-                .testTag("monitor_send_action"),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+                .fillMaxWidth()
+                .testTag("monitor_console_controls_row"),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Send,
-                contentDescription = "Send command"
-            )
+            Surface(
+                onClick = { onSetLineEnding(nextMonitorLineEnding(state.monitorLineEnding)) },
+                enabled = controlsEnabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("monitor_line_ending_chip"),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        state.monitorLineEnding.name,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = onClearHistory,
+                enabled = canClearHistory,
+                modifier = Modifier.testTag("monitor_clear_history_action"),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DeleteSweep,
+                    contentDescription = "Clear monitor history",
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Clear")
+            }
         }
     }
 }

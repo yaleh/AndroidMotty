@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -389,6 +388,45 @@ class FlashTaskPageTest {
     }
 
     @Test
+    fun flashPageKeepsEndpointCardButRemovesVisibleServiceEndpointTitle() {
+        var edits = 0
+
+        composeRule.setContent {
+            AndroidMottyTheme {
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "http://localhost",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = null,
+                    errorMessage = null,
+                    packageDownloadState = PackageDownloadUiState(),
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onEditEndpoint = { edits += 1 },
+                    onStartFlash = {},
+                    onDownloadPackage = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("flash_endpoint_panel").assertIsDisplayed()
+        composeRule.onNodeWithText("http://localhost").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Service endpoint").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("endpoint_edit_action").assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertTrue(edits == 1)
+        }
+    }
+
+    @Test
     fun flashPageShowsLocalPackageSelectionAsProjectReplacement() {
         composeRule.setContent {
             AndroidMottyTheme {
@@ -455,12 +493,13 @@ class FlashTaskPageTest {
     }
 
     @Test
-    fun flashPageUsesDirectBaudEditingAndProjectRefreshInMainSurface() {
+    fun flashPageUsesCommonBaudSelectorAndProjectRefreshInMainSurface() {
         var refreshProjects = 0
+        var baudDraft = "2000000"
 
         composeRule.setContent {
             AndroidMottyTheme {
-                var baudDraft by remember { mutableStateOf("2000000") }
+                var localBaudDraft by remember { mutableStateOf(baudDraft) }
                 FlashTaskPage(
                     devices = listOf(testDevice()),
                     endpointLabel = "https://api.motty.local:8443",
@@ -480,19 +519,58 @@ class FlashTaskPageTest {
                     owner = SessionOwner.None,
                     connectionState = MonitorConnectionState.Idle,
                     selectedDeviceId = "usb0",
-                    baudRateDraft = baudDraft,
-                    onBaudRateDraftChange = { baudDraft = it }
+                    baudRateDraft = localBaudDraft,
+                    onBaudRateDraftChange = {
+                        localBaudDraft = it
+                        baudDraft = it
+                    }
                 )
             }
         }
 
         composeRule.onNodeWithTag("flash_baud_input").assertIsEnabled()
-        composeRule.onNodeWithTag("flash_baud_input").performTextReplacement("115200")
+        composeRule.onNodeWithTag("flash_baud_input").performClick()
+        composeRule.onNodeWithText("115200").performClick()
         composeRule.onNodeWithTag("flash_project_refresh_action").performClick()
 
         composeRule.runOnIdle {
+            assertTrue(baudDraft == "115200")
             assertTrue(refreshProjects == 1)
         }
+    }
+
+    @Test
+    fun flashPagePreservesNonPresetBaudInSelector() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                FlashTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "https://api.motty.local:8443",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = null,
+                    errorMessage = null,
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onRefreshProjects = {},
+                    onStartFlash = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle,
+                    selectedDeviceId = "usb0",
+                    baudRateDraft = "1500000",
+                    onBaudRateDraftChange = {}
+                )
+            }
+        }
+
+        assertTrue(composeRule.onAllNodesWithText("1500000").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithTag("flash_baud_input").performClick()
+        assertTrue(composeRule.onAllNodesWithText("1500000").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

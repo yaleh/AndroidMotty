@@ -1,11 +1,14 @@
 package com.example.androidmotty.app
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.example.androidmotty.usb.SessionOwner
@@ -16,7 +19,7 @@ import org.junit.Test
 
 class TaskDestinationScaffoldTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun scaffoldExposesPeerTaskNavigationAndSettingsEntry() {
@@ -86,5 +89,26 @@ class TaskDestinationScaffoldTest {
 
         assertTrue(composeRule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty())
         composeRule.onNodeWithText("Settings page").assertIsDisplayed()
+    }
+
+    @Test
+    fun scaffoldOffsetsContentBelowStatusBar() {
+        composeRule.setContent {
+            TaskDestinationScaffold(
+                currentRoute = AppDestination.Monitor.route,
+                sessionOwner = SessionOwner.None,
+                baseUrl = "http://localhost",
+                onOpenSettings = {},
+                onNavigate = {}
+            ) {
+                TaskPlaceholder(
+                    title = "Monitor",
+                    message = "Monitor page"
+                )
+            }
+        }
+
+        val contentTop = composeRule.onNodeWithTag("task_content_host").getUnclippedBoundsInRoot().top
+        assertTrue(contentTop > 0.dp)
     }
 }

@@ -9,7 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performClick
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -121,10 +121,11 @@ class TunnelTaskPageTest {
     }
 
     @Test
-    fun tunnelPageExposesDirectBaudEditingWhenIdle() {
+    fun tunnelPageExposesCommonBaudSelectorWhenIdle() {
+        var baudDraft = "2000000"
         composeRule.setContent {
             AndroidMottyTheme {
-                var baudDraft by remember { mutableStateOf("2000000") }
+                var localBaudDraft by remember { mutableStateOf(baudDraft) }
                 TunnelTaskPage(
                     devices = listOf(
                         UsbSerialDevice(
@@ -142,17 +143,53 @@ class TunnelTaskPageTest {
                     onDisconnect = {},
                     owner = SessionOwner.None,
                     connectionState = MonitorConnectionState.Idle,
-                    baudRateDraft = baudDraft,
-                    onBaudRateDraftChange = { baudDraft = it }
+                    baudRateDraft = localBaudDraft,
+                    onBaudRateDraftChange = {
+                        localBaudDraft = it
+                        baudDraft = it
+                    }
                 )
             }
         }
 
         composeRule.onNodeWithTag("tunnel_baud_input").assertIsEnabled()
-        composeRule.onNodeWithTag("tunnel_baud_input").performTextReplacement("115200")
+        composeRule.onNodeWithTag("tunnel_baud_input").performClick()
+        composeRule.onNodeWithText("115200").performClick()
         composeRule.runOnIdle {
-            assertTrue(true)
+            assertTrue(baudDraft == "115200")
         }
+    }
+
+    @Test
+    fun tunnelPagePreservesNonPresetBaudInSelector() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                TunnelTaskPage(
+                    devices = listOf(
+                        UsbSerialDevice(
+                            deviceId = "usb0",
+                            displayName = "USB Serial",
+                            vendorId = 0x1234,
+                            productId = 0x5678,
+                            hasPermission = true
+                        )
+                    ),
+                    endpointLabel = "https://api.motty.local:8443",
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onStartTunnel = { _, _ -> },
+                    onDisconnect = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle,
+                    baudRateDraft = "1500000",
+                    onBaudRateDraftChange = {}
+                )
+            }
+        }
+
+        assertTrue(composeRule.onAllNodesWithText("1500000").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithTag("tunnel_baud_input").performClick()
+        assertTrue(composeRule.onAllNodesWithText("1500000").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
@@ -212,5 +249,44 @@ class TunnelTaskPageTest {
         }
 
         composeRule.onNodeWithTag("tunnel_primary_action").assertContainsColor(destructiveColor)
+    }
+
+    @Test
+    fun tunnelPageKeepsEndpointCardButRemovesVisibleServiceEndpointTitle() {
+        var edits = 0
+
+        composeRule.setContent {
+            AndroidMottyTheme {
+                TunnelTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "http://localhost",
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onEditEndpoint = { edits += 1 },
+                    onStartTunnel = { _, _ -> },
+                    onDisconnect = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("tunnel_endpoint_panel").assertIsDisplayed()
+        composeRule.onNodeWithText("http://localhost").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Service endpoint").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("endpoint_edit_action").assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertTrue(edits == 1)
+        }
+    }
+
+    private fun testDevice(hasPermission: Boolean = true): UsbSerialDevice {
+        return UsbSerialDevice(
+            deviceId = "usb0",
+            displayName = "USB Serial",
+            vendorId = 0x1234,
+            productId = 0x5678,
+            hasPermission = hasPermission
+        )
     }
 }
