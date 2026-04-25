@@ -31,7 +31,13 @@
   - `Pragma: no-cache`
   - `Expires: 0`
 - 项目由启动参数 `--project PATH` 扫描得出，SDK 资源由 `--sdk PATH` 提供。
+- 当前项目发现优先级：
+  1. 项目根目录 `firmware.json`
+  2. 项目根目录 `flash_prog_cfg.ini`（BouffaloSDK；服务端在内存中生成等价 `firmware.json` 投影）
+  3. `build/*.bin` fallback 扫描
+- `flash_prog_cfg.ini` 当前只稳定支持可直接解析为十六进制地址的段；`@partition` 等无法安全恢复真实烧录地址的配置会被打印 warning 并跳过。
 - `project_id` 由服务端根据项目名 slug 生成；若 slug 冲突，会自动追加 `-2`、`-3` 等后缀。[server/projects.py](/home/yale/work/motty/server/projects.py:176)
+- `GET /api/projects`、`GET /api/projects/{project_id}/package`、`GET /firmware/{project_id}/{filename}` 在每次请求处理时都会重新发现项目并刷新文件元数据，而不是只依赖启动时快照。
 
 ## `GET /`
 
@@ -94,7 +100,9 @@
       {
         "name": "Boot2",
         "file": "boot2_bl616_isp_release_v8.1.8.bin",
-        "addr": "0x000000"
+        "addr": "0x000000",
+        "size_bytes": 4096,
+        "modified_at": "2026-04-24T03:04:05Z"
       }
     ]
   }
@@ -126,6 +134,8 @@
     - `name: string`
     - `file: string`
     - `addr: string | null`
+    - `size_bytes?: number | null`
+    - `modified_at?: string | null`
 
 ### 成功响应
 
@@ -136,6 +146,10 @@
 
 - 服务端内部私有字段，例如 `_abs`、`_root`、`_package_reason` 不会暴露。
 - 若未传 `--project`，通常返回空数组 `[]`。
+- 对于来自 `flash_prog_cfg.ini` 的项目，对外 JSON 结构与显式 `firmware.json` 项目相同；前端无需区分来源。
+- 对于显式 `firmware.json` 项目和 `flash_prog_cfg.ini` 投影项目，`size_bytes` 来自对应文件的 `st_size`，`modified_at` 为 UTC ISO 8601 时间字符串。
+- 若结构化项目中的文件暂时无法 `stat()`，这两个字段会降级为 `null`，不会单独导致项目发现失败。
+- 对于 `build/*.bin` fallback 扫描项目，当前实现只返回 `name`、`file`、`addr`，不保证包含 `size_bytes`、`modified_at`。
 
 ## `GET /api/projects/{project_id}/package`
 
@@ -146,7 +160,7 @@
 - 状态码：`200 OK`
 - 类型：`application/zip`
 - 头：
-  - `Content-Disposition: attachment; filename="<project_id>-firmware.zip"`
+  - `Content-Disposition: attachment; filename="<package.filename>"`
 
 ### zip 内容
 
@@ -157,6 +171,7 @@ zip 根目录固定包含：
 - `firmware.json` 中引用的所有固件 bin
 
 服务端会把包内固件文件扁平化到 zip 根目录，并同步重写 `firmware.json` 中的 `file` 字段为 basename。[server/projects.py](/home/yale/work/motty/server/projects.py:43)
+若项目来自 `flash_prog_cfg.ini`，服务端会先使用内存中的动态 `firmware.json` 投影作为打包输入，再执行同样的扁平化与路径重写。
 
 ### 失败响应
 
@@ -225,7 +240,7 @@ zip 根目录固定包含：
 1. `<sdk>/tools/bflb_tools/bouffalo_flash_cube/chips/<chip>/efuse_bootheader/flash_para.bin`
 2. `<sdk>/tools/bflb_tools/bouffalo_flash_cube/chips/<chip>/img_create_mcu/flash_para.bin`
 
-实现：[server/projects.py](/home/yale/work/motty/server/projects.py:207)
+实现：[server/projects.py](/home/yale/work/motty/server/projects.py:296)
 
 ## `GET /tunnel` WebSocket
 
@@ -272,14 +287,18 @@ zip 根目录固定包含：
 项目由 `server/projects.py` 识别：
 
 1. 优先读取项目根目录 `firmware.json`
-2. 若只有 `build/*.bin` 且无 `firmware.json`，进入 fallback bin 扫描模式
+2. 若无 `firmware.json`，尝试解析项目根目录 `flash_prog_cfg.ini`
+3. 若前两者都不可用，且存在 `build/*.bin`，进入 fallback bin 扫描模式
 
 这会影响 API 行为：
 
+- 来自 `flash_prog_cfg.ini` 的项目会以与显式 `firmware.json` 项目相同的公开结构出现在 `/api/projects`
+- 若其固件文件、芯片类型和 `flash_para.bin` 条件满足，也可通过 `/api/projects/{project_id}/package` 导出标准 zip
 - fallback bin 扫描项目仍会出现在 `/api/projects`
 - 但：
   - `chip` 可能为 `"unknown"`
   - `firmware[*].addr` 可能为 `null`
+  - `firmware[*].size_bytes` 与 `firmware[*].modified_at` 当前可能缺失
   - `package.available` 固定为 `false`
   - `package.reason` 会解释为何不能导出标准包
 
