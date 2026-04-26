@@ -27,8 +27,25 @@ internal fun formatDeviceIdentity(device: UsbSerialDevice?): String {
             )
         )
         append(" ")
-        append(device.displayName)
+        append(formatDeviceDisplayName(device))
     }
+}
+
+internal fun formatDeviceDisplayName(device: UsbSerialDevice): String {
+    return if (device.portCount > 1) {
+        "${device.displayName} Port ${device.portIndex + 1}"
+    } else {
+        device.displayName
+    }
+}
+
+internal fun resolveSelectedDeviceId(
+    devices: List<UsbSerialDevice>,
+    currentSelectedDeviceId: String?
+): String? {
+    return currentSelectedDeviceId
+        ?.takeIf { selectedId -> devices.any { it.deviceId == selectedId } }
+        ?: devices.firstOrNull()?.deviceId
 }
 
 internal fun connectionSummary(

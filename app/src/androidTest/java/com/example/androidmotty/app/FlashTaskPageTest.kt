@@ -61,6 +61,7 @@ class FlashTaskPageTest {
                                 chip = "bl616",
                                 erase = "chip erase",
                                 baudRate = 2_000_000,
+                                revision = "rev-20260424",
                                 packageInfo = ProjectPackageSummary(
                                     available = true,
                                     filename = "webesp-firmware.zip",
@@ -71,17 +72,26 @@ class FlashTaskPageTest {
                                     ProjectFirmwareSummary(
                                         name = "Boot2",
                                         file = "firmware_image.bin",
-                                        addr = "0x000000"
+                                        addr = "0x000000",
+                                        sizeBytes = 4096,
+                                        modifiedAt = "2026-04-24T03:04:05Z",
+                                        sha256 = "boot2-sha"
                                     ),
                                     ProjectFirmwareSummary(
                                         name = "Partition",
                                         file = "partition.bin",
-                                        addr = "0x00E000"
+                                        addr = "0x00E000",
+                                        sizeBytes = 8192,
+                                        modifiedAt = "2026-04-24T03:04:06Z",
+                                        sha256 = "partition-sha"
                                     ),
                                     ProjectFirmwareSummary(
                                         name = "Application",
                                         file = "application_config.json",
-                                        addr = "0x010000"
+                                        addr = "0x010000",
+                                        sizeBytes = 65536,
+                                        modifiedAt = "2026-04-24T03:04:07Z",
+                                        sha256 = "app-sha"
                                     )
                                 ),
                                 firmwareCount = 3
@@ -118,17 +128,23 @@ class FlashTaskPageTest {
             composeRule.onAllNodesWithText("transformer.jx.lrfz.com:8765").fetchSemanticsNodes().isEmpty()
         )
         composeRule.onNodeWithText("Package: webesp-firmware.zip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Revision: rev-20260424").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Download package").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Saved package as webesp-firmware.zip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Boot2").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("firmware_image.bin").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("0x000000").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Size 4096 B").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Updated 2026-04-24T03:04:05Z").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("SHA256 boot2-sha").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Partition").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("partition.bin").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("0x00E000").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("SHA256 partition-sha").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Application").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("application_config.json").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("0x010000").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("SHA256 app-sha").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("CANCEL FLASH").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Write 62% · 0x2300").performScrollTo().assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Serial target").fetchSemanticsNodes().isEmpty())
@@ -490,6 +506,8 @@ class FlashTaskPageTest {
         composeRule.onNodeWithText("webesp_bl616.bin").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("flash_primary_action").performScrollTo().assertIsEnabled()
         assertTrue(composeRule.onAllNodesWithText("Download package").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Revision:").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("SHA256").fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -672,6 +690,58 @@ class FlashTaskPageTest {
         assertTrue(composeRule.onAllNodesWithText("phase: write").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("detail: 0x2300").fetchSemanticsNodes().isEmpty())
     }
+    @Test
+    fun flashPageDistinguishesSiblingPortsInSelectionUi() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                FlashTaskPage(
+                    devices = listOf(
+                        UsbSerialDevice(
+                            deviceId = "usb0:0",
+                            physicalDeviceId = "usb0",
+                            portIndex = 0,
+                            portCount = 2,
+                            displayName = "Dual CDC",
+                            vendorId = 0x1234,
+                            productId = 0x5678,
+                            hasPermission = true
+                        ),
+                        UsbSerialDevice(
+                            deviceId = "usb0:1",
+                            physicalDeviceId = "usb0",
+                            portIndex = 1,
+                            portCount = 2,
+                            displayName = "Dual CDC",
+                            vendorId = 0x1234,
+                            productId = 0x5678,
+                            hasPermission = true
+                        )
+                    ),
+                    endpointLabel = "https://api.motty.local:8443",
+                    projectState = ProjectListUiState(
+                        isLoading = false,
+                        projects = listOf(testProject())
+                    ),
+                    selectedProjectId = "webesp",
+                    flashProgress = null,
+                    errorMessage = null,
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onRefreshProjects = {},
+                    onStartFlash = {},
+                    onCancelFlash = {},
+                    onSelectProject = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle,
+                    selectedDeviceId = "usb0:1"
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("1234:5678 Dual CDC Port 2").assertIsDisplayed()
+        composeRule.onNodeWithText("Dual CDC Port 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Dual CDC Port 2").assertIsDisplayed()
+    }
 }
 
 private fun testDevice(hasPermission: Boolean = true): UsbSerialDevice {
@@ -695,6 +765,7 @@ private fun testProject(
         chip = "bl616",
         erase = "segment",
         baudRate = 2_000_000,
+        revision = "rev-a",
         packageInfo = ProjectPackageSummary(
             available = true,
             filename = filename,
@@ -705,7 +776,10 @@ private fun testProject(
             ProjectFirmwareSummary(
                 name = "Application",
                 file = "webesp_bl616.bin",
-                addr = "0x010000"
+                addr = "0x010000",
+                sizeBytes = 65_536,
+                modifiedAt = "2026-04-24T03:04:07Z",
+                sha256 = "app-sha"
             )
         ),
         firmwareCount = 1

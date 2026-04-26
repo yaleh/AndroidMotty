@@ -26,9 +26,16 @@ class AndroidUsbSerialManager(
     private val knownDrivers = linkedMapOf<String, UsbSerialDriver>()
 
     override suspend fun discoverDevices(): List<UsbSerialDevice> = withContext(Dispatchers.IO) {
-        prober.findAllDrivers(usbManager).map { driver ->
-            driver.device.toUsbSerialDevice(usbManager.hasPermission(driver.device)).also { device ->
-                knownDrivers[device.deviceId] = driver
+        buildList {
+            prober.findAllDrivers(usbManager).forEach { driver ->
+                val discovered = driver.device.toUsbSerialDevices(
+                    hasPermission = usbManager.hasPermission(driver.device),
+                    portCount = driver.ports.size
+                )
+                discovered.forEach { device ->
+                    knownDrivers[device.physicalDeviceId] = driver
+                    add(device)
+                }
             }
         }
     }
@@ -98,27 +105,66 @@ class AndroidUsbSerialManager(
         val connection = requireNotNull(usbManager.openDevice(driver.device)) {
             "Failed to open USB device ${device.displayName}"
         }
-        val port = driver.ports.firstOrNull() ?: error("USB serial port missing for ${device.displayName}")
+        val port = resolveUsbSerialPort(driver, device)
         port.open(connection)
         port.setParameters(baudRate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
         Mik3ySerialConnection(port)
     }
 
     private fun resolveDriver(device: UsbSerialDevice): UsbSerialDriver? {
-        return knownDrivers[device.deviceId]
-            ?: prober.findAllDrivers(usbManager).firstOrNull { it.device.deviceId.toString() == device.deviceId }
+        return knownDrivers[device.physicalDeviceId]
+            ?: prober.findAllDrivers(usbManager).firstOrNull { it.device.deviceId.toString() == device.physicalDeviceId }
     }
 }
 
-private fun android.hardware.usb.UsbDevice.toUsbSerialDevice(hasPermission: Boolean): UsbSerialDevice {
+internal fun resolveUsbSerialPort(
+    driver: UsbSerialDriver,
+    device: UsbSerialDevice
+): UsbSerialPort {
+    return driver.ports.getOrNull(device.portIndex)
+        ?: error("USB serial port ${device.portIndex} is missing for ${device.displayName}")
+}
+
+internal fun buildUsbSerialDevices(
+    physicalDeviceId: String,
+    displayName: String,
+    vendorId: Int,
+    productId: Int,
+    hasPermission: Boolean,
+    portCount: Int
+): List<UsbSerialDevice> {
+    val normalizedPortCount = portCount.coerceAtLeast(1)
+    return List(normalizedPortCount) { portIndex ->
+        UsbSerialDevice(
+            deviceId = if (normalizedPortCount == 1) {
+                physicalDeviceId
+            } else {
+                "$physicalDeviceId:$portIndex"
+            },
+            physicalDeviceId = physicalDeviceId,
+            portIndex = portIndex,
+            portCount = normalizedPortCount,
+            displayName = displayName,
+            vendorId = vendorId,
+            productId = productId,
+            hasPermission = hasPermission
+        )
+    }
+}
+
+private fun android.hardware.usb.UsbDevice.toUsbSerialDevices(
+    hasPermission: Boolean,
+    portCount: Int
+): List<UsbSerialDevice> {
     val product = productName ?: deviceName.substringAfterLast('/')
     val manufacturer = manufacturerName?.takeIf { it.isNotBlank() }
-    return UsbSerialDevice(
-        deviceId = deviceId.toString(),
+    return buildUsbSerialDevices(
+        physicalDeviceId = deviceId.toString(),
         displayName = listOfNotNull(manufacturer, product).joinToString(" ").ifBlank { deviceName },
         vendorId = vendorId,
         productId = productId,
-        hasPermission = hasPermission
+        hasPermission = hasPermission,
+        portCount = portCount
     )
 }
 

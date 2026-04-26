@@ -130,7 +130,7 @@ internal fun TunnelTaskPage(
     onBaudRateDraftChange: (String) -> Unit = {},
     showPrimaryAction: Boolean = true
 ) {
-    val effectiveSelectedDeviceId = selectedDeviceId ?: devices.firstOrNull()?.deviceId
+    val effectiveSelectedDeviceId = resolveSelectedDeviceId(devices, selectedDeviceId)
     val selectedDevice = devices.firstOrNull { it.deviceId == effectiveSelectedDeviceId }
     val baudRate = baudRateDraft.toIntOrNull()?.takeIf { it > 0 }
     val actionModel = AppShell.tunnelPrimaryActionModel(
@@ -352,7 +352,7 @@ internal fun FlashTaskPage(
         it.id == (selection as? FlashProjectSelection.Remote)?.projectId
     }
     val localPackageState = (selection as? FlashProjectSelection.Local)?.packageState
-    val effectiveSelectedDeviceId = selectedDeviceId ?: devices.firstOrNull()?.deviceId
+    val effectiveSelectedDeviceId = resolveSelectedDeviceId(devices, selectedDeviceId)
     val selectedDevice = devices.firstOrNull { it.deviceId == effectiveSelectedDeviceId }
     val selectedBaudRate = baudRateDraft.toIntOrNull()?.takeIf { it > 0 }
     val actionModel = AppShell.flashPrimaryActionModel(
@@ -491,7 +491,7 @@ private fun CompactDevicePanel(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     devices.forEach { device ->
                         SelectableDeviceCard(
-                            title = device.displayName,
+                            title = formatDeviceDisplayName(device),
                             supporting = "VID:PID ${device.vendorId}:${device.productId}  Permission ${device.hasPermission}",
                             selected = selectedDeviceId == device.deviceId,
                             actionLabel = if (selectedDeviceId == device.deviceId) {
@@ -799,6 +799,9 @@ private fun FlashProjectPanel(
                     StatusLine(
                         text = "Package: ${selectedProject.packageInfo.filename}",
                     )
+                    selectedProject.revision?.takeIf { it.isNotBlank() }?.let { revision ->
+                        StatusLine(text = "Revision: $revision")
+                    }
                     if (!selectedProject.packageInfo.available && selectedProject.packageInfo.reason.isNotBlank()) {
                         Text(
                             text = selectedProject.packageInfo.reason,
@@ -832,7 +835,10 @@ private fun FlashProjectPanel(
                             FirmwareArtifactLine(
                                 label = artifact.name,
                                 file = artifact.file,
-                                addr = artifact.addr
+                                addr = artifact.addr,
+                                sizeBytes = artifact.sizeBytes,
+                                modifiedAt = artifact.modifiedAt,
+                                sha256 = artifact.sha256
                             )
                         }
                     }
@@ -846,7 +852,10 @@ private fun FlashProjectPanel(
 private fun FirmwareArtifactLine(
     label: String,
     file: String,
-    addr: String?
+    addr: String?,
+    sizeBytes: Long? = null,
+    modifiedAt: String? = null,
+    sha256: String? = null
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -866,8 +875,33 @@ private fun FirmwareArtifactLine(
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            sizeBytes?.let { bytes ->
+                Text(
+                    text = "Size ${formatArtifactBytes(bytes)}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            modifiedAt?.takeIf { it.isNotBlank() }?.let { updatedAt ->
+                Text(
+                    text = "Updated $updatedAt",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            sha256?.takeIf { it.isNotBlank() }?.let { digest ->
+                Text(
+                    text = "SHA256 $digest",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
+}
+
+private fun formatArtifactBytes(sizeBytes: Long): String {
+    return "${sizeBytes} B"
 }
 
 @Composable

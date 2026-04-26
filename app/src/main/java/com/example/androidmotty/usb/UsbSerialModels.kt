@@ -2,6 +2,9 @@ package com.example.androidmotty.usb
 
 data class UsbSerialDevice(
     val deviceId: String,
+    val physicalDeviceId: String = deviceId,
+    val portIndex: Int = 0,
+    val portCount: Int = 1,
     val displayName: String,
     val vendorId: Int,
     val productId: Int,

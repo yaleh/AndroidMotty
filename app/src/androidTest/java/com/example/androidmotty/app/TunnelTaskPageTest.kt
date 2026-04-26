@@ -280,6 +280,50 @@ class TunnelTaskPageTest {
         }
     }
 
+    @Test
+    fun tunnelPageDistinguishesSiblingPortsInSelectionUi() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                TunnelTaskPage(
+                    devices = listOf(
+                        UsbSerialDevice(
+                            deviceId = "usb0:0",
+                            physicalDeviceId = "usb0",
+                            portIndex = 0,
+                            portCount = 2,
+                            displayName = "Dual CDC",
+                            vendorId = 0x1234,
+                            productId = 0x5678,
+                            hasPermission = true
+                        ),
+                        UsbSerialDevice(
+                            deviceId = "usb0:1",
+                            physicalDeviceId = "usb0",
+                            portIndex = 1,
+                            portCount = 2,
+                            displayName = "Dual CDC",
+                            vendorId = 0x1234,
+                            productId = 0x5678,
+                            hasPermission = true
+                        )
+                    ),
+                    endpointLabel = "https://api.motty.local:8443",
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onStartTunnel = { _, _ -> },
+                    onDisconnect = {},
+                    owner = SessionOwner.None,
+                    connectionState = MonitorConnectionState.Idle,
+                    selectedDeviceId = "usb0:1"
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("1234:5678 Dual CDC Port 2").assertIsDisplayed()
+        composeRule.onNodeWithText("Dual CDC Port 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Dual CDC Port 2").assertIsDisplayed()
+    }
+
     private fun testDevice(hasPermission: Boolean = true): UsbSerialDevice {
         return UsbSerialDevice(
             deviceId = "usb0",

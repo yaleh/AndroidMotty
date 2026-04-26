@@ -91,6 +91,7 @@
     "chip": "bl616",
     "erase": "segment",
     "baud_rate": 2000000,
+    "revision": "8d497f0fd95b6d7d14f5d0ee62f8ff0f8d8f0a1f6d9bfe8d7fa7a5c5f9ab1234",
     "package": {
       "available": true,
       "filename": "webesp-firmware.zip",
@@ -102,7 +103,8 @@
         "file": "boot2_bl616_isp_release_v8.1.8.bin",
         "addr": "0x000000",
         "size_bytes": 4096,
-        "modified_at": "2026-04-24T03:04:05Z"
+        "modified_at": "2026-04-24T03:04:05Z",
+        "sha256": "0d4b93146f79968657afdad8b23d423973bf7a7e97690d146e6b6cfcc24e617e"
       }
     ]
   }
@@ -123,6 +125,10 @@
   - 烧录擦除模式，通常为 `"segment"`
 - `baud_rate`
   - 项目推荐 Flash 波特率
+- `revision`
+  - 项目公开快照版本
+  - 由服务端根据当前公开项目字段规范化计算
+  - 适合客户端判断项目元数据整体是否失效
 - `package`
   - 项目标准包导出能力元数据
   - `available: boolean`
@@ -136,6 +142,7 @@
     - `addr: string | null`
     - `size_bytes?: number | null`
     - `modified_at?: string | null`
+    - `sha256?: string | null`
 
 ### 成功响应
 
@@ -147,9 +154,12 @@
 - 服务端内部私有字段，例如 `_abs`、`_root`、`_package_reason` 不会暴露。
 - 若未传 `--project`，通常返回空数组 `[]`。
 - 对于来自 `flash_prog_cfg.ini` 的项目，对外 JSON 结构与显式 `firmware.json` 项目相同；前端无需区分来源。
+- `revision` 表示项目级公开快照版本；只要客户端可见且影响行为的公开字段变化，它就会变化。
 - 对于显式 `firmware.json` 项目和 `flash_prog_cfg.ini` 投影项目，`size_bytes` 来自对应文件的 `st_size`，`modified_at` 为 UTC ISO 8601 时间字符串。
 - 若结构化项目中的文件暂时无法 `stat()`，这两个字段会降级为 `null`，不会单独导致项目发现失败。
-- 对于 `build/*.bin` fallback 扫描项目，当前实现只返回 `name`、`file`、`addr`，不保证包含 `size_bytes`、`modified_at`。
+- `sha256` 表示单个固件文件内容的 SHA-256；适合客户端复用单文件缓存。
+- 当文件无法读取或 hash 无法稳定计算时，`sha256` 会降级为 `null`。
+- 对于 `build/*.bin` fallback 扫描项目，当前实现同样返回 `revision`，并复用统一文件元数据构造逻辑；若文件可读，也会返回 `size_bytes`、`modified_at`、`sha256`。
 
 ## `GET /api/projects/{project_id}/package`
 
@@ -298,7 +308,7 @@ zip 根目录固定包含：
 - 但：
   - `chip` 可能为 `"unknown"`
   - `firmware[*].addr` 可能为 `null`
-  - `firmware[*].size_bytes` 与 `firmware[*].modified_at` 当前可能缺失
+  - `firmware[*].size_bytes`、`firmware[*].modified_at`、`firmware[*].sha256` 会在文件可读时返回真实值；读取失败时降级为 `null`
   - `package.available` 固定为 `false`
   - `package.reason` 会解释为何不能导出标准包
 

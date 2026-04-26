@@ -3,6 +3,7 @@ package com.example.androidmotty.data.api
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -25,14 +26,15 @@ class FirmwareArtifactDownloaderTest {
             chip = "bl616",
             erase = "segment",
             baudRate = 2_000_000,
+            revision = "rev-a",
             packageInfo = ProjectPackageDto(
                 available = true,
                 filename = "webesp-firmware.zip",
                 reason = ""
             ),
             firmware = listOf(
-                FirmwareDto(name = "Boot2", file = "boot2.bin", addr = "0x000000"),
-                FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000")
+                FirmwareDto(name = "Boot2", file = "boot2.bin", addr = "0x000000", sha256 = "boot2-sha"),
+                FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000", sha256 = "app-sha")
             )
         )
 
@@ -50,9 +52,18 @@ class FirmwareArtifactDownloaderTest {
         assertEquals(0x000000, assets.segments[0].addr)
         assertEquals(0x010000, assets.segments[1].addr)
         assertArrayEquals(byteArrayOf(0x05, 0x06), assets.flashPara)
-        assertArrayEquals(byteArrayOf(0x01, 0x02), cache.entries["firmware/webesp/boot2.bin"])
-        assertArrayEquals(byteArrayOf(0x03, 0x04), cache.entries["firmware/webesp/app.bin"])
-        assertArrayEquals(byteArrayOf(0x05, 0x06), cache.entries["sdk/flash_para/bl616"])
+        assertArrayEquals(
+            byteArrayOf(0x01, 0x02),
+            cache.entries["firmware/${serverCacheToken("http://192.168.3.246:8765")}/webesp/boot2.bin/boot2-sha"]
+        )
+        assertArrayEquals(
+            byteArrayOf(0x03, 0x04),
+            cache.entries["firmware/${serverCacheToken("http://192.168.3.246:8765")}/webesp/app.bin/app-sha"]
+        )
+        assertArrayEquals(
+            byteArrayOf(0x05, 0x06),
+            cache.entries["sdk/flash_para/${serverCacheToken("http://192.168.3.246:8765")}/bl616"]
+        )
     }
 
     @Test
@@ -74,12 +85,13 @@ class FirmwareArtifactDownloaderTest {
                 chip = "bl616",
                 erase = "segment",
                 baudRate = 2_000_000,
+                revision = "rev-a",
                 packageInfo = ProjectPackageDto(
                     available = true,
                     filename = "webesp-firmware.zip",
                     reason = ""
                 ),
-                firmware = listOf(FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000"))
+                firmware = listOf(FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000", sha256 = "app-sha"))
             )
         )
 
@@ -100,8 +112,8 @@ class FirmwareArtifactDownloaderTest {
         )
         val cache = InMemoryBinaryAssetCache(
             mutableMapOf(
-                "firmware/webesp/boot2.bin" to byteArrayOf(0x01),
-                "firmware/webesp/app.bin" to byteArrayOf(0x02)
+                "firmware/${serverCacheToken("http://192.168.3.246:8765")}/webesp/boot2.bin/boot2-sha" to byteArrayOf(0x01),
+                "firmware/${serverCacheToken("http://192.168.3.246:8765")}/webesp/app.bin/app-sha" to byteArrayOf(0x02)
             )
         )
         val downloader = FirmwareArtifactDownloader(fetcher, cache)
@@ -111,14 +123,15 @@ class FirmwareArtifactDownloaderTest {
             chip = "bl616",
             erase = "segment",
             baudRate = 2_000_000,
+            revision = "rev-a",
             packageInfo = ProjectPackageDto(
                 available = true,
                 filename = "webesp-firmware.zip",
                 reason = ""
             ),
             firmware = listOf(
-                FirmwareDto(name = "Boot2", file = "boot2.bin", addr = "0x000000"),
-                FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000")
+                FirmwareDto(name = "Boot2", file = "boot2.bin", addr = "0x000000", sha256 = "boot2-sha"),
+                FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000", sha256 = "app-sha")
             )
         )
 
@@ -143,18 +156,127 @@ class FirmwareArtifactDownloaderTest {
             chip = "bl616",
             erase = "segment",
             baudRate = 2_000_000,
+            revision = "rev-a",
             packageInfo = ProjectPackageDto(
                 available = true,
                 filename = "webesp-firmware.zip",
                 reason = ""
             ),
-            firmware = listOf(FirmwareDto(name = "Boot2", file = "boot2.bin", addr = "0x000000"))
+            firmware = listOf(FirmwareDto(name = "Boot2", file = "boot2.bin", addr = "0x000000", sha256 = "boot2-sha"))
         )
 
         val failure = runCatching { downloader.download("http://192.168.3.246:8765", project) }.exceptionOrNull()
 
         assertTrue(failure is IllegalStateException)
         assertEquals("Asset request failed: http://192.168.3.246:8765/sdk/flash_para/bl616", failure?.message)
+    }
+
+    @Test
+    fun `download does not reuse firmware cache across different base urls`() = runTest {
+        val fetcher = FakeBinaryAssetFetcher(
+            mapOf(
+                "http://alpha.example:8765/firmware/webesp/app.bin" to byteArrayOf(0x0A),
+                "http://alpha.example:8765/sdk/flash_para/bl616" to byteArrayOf(0x1A),
+                "http://beta.example:8765/firmware/webesp/app.bin" to byteArrayOf(0x0B),
+                "http://beta.example:8765/sdk/flash_para/bl616" to byteArrayOf(0x1B)
+            )
+        )
+        val cache = InMemoryBinaryAssetCache()
+        val downloader = FirmwareArtifactDownloader(fetcher, cache)
+        val project = ProjectDto(
+            id = "webesp",
+            name = "webesp",
+            chip = "bl616",
+            erase = "segment",
+            baudRate = 2_000_000,
+            revision = "rev-a",
+            packageInfo = ProjectPackageDto(available = true, filename = "webesp-firmware.zip", reason = ""),
+            firmware = listOf(FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000", sha256 = "app-sha"))
+        )
+
+        val alphaAssets = downloader.download("http://alpha.example:8765", project)
+        val betaAssets = downloader.download("http://beta.example:8765", project)
+
+        assertArrayEquals(byteArrayOf(0x0A), alphaAssets.segments.single().bytes)
+        assertArrayEquals(byteArrayOf(0x0B), betaAssets.segments.single().bytes)
+        assertEquals(
+            listOf(
+                "http://alpha.example:8765/firmware/webesp/app.bin",
+                "http://alpha.example:8765/sdk/flash_para/bl616",
+                "http://beta.example:8765/firmware/webesp/app.bin",
+                "http://beta.example:8765/sdk/flash_para/bl616"
+            ),
+            fetcher.requests
+        )
+    }
+
+    @Test
+    fun `download refreshes firmware bytes when sha256 changes for same file`() = runTest {
+        val fetcher = FakeBinaryAssetFetcher(
+            mapOf(
+                "http://192.168.3.246:8765/firmware/webesp/app.bin" to byteArrayOf(0x55),
+                "http://192.168.3.246:8765/sdk/flash_para/bl616" to byteArrayOf(0x09)
+            )
+        )
+        val cache = InMemoryBinaryAssetCache(
+            mutableMapOf(
+                "firmware/${serverCacheToken("http://192.168.3.246:8765")}/webesp/app.bin/old-sha" to byteArrayOf(0x22),
+                "sdk/flash_para/${serverCacheToken("http://192.168.3.246:8765")}/bl616" to byteArrayOf(0x09)
+            )
+        )
+        val downloader = FirmwareArtifactDownloader(fetcher, cache)
+
+        val assets = downloader.download(
+            "http://192.168.3.246:8765",
+            ProjectDto(
+                id = "webesp",
+                name = "webesp",
+                chip = "bl616",
+                erase = "segment",
+                baudRate = 2_000_000,
+                revision = "rev-a",
+                packageInfo = ProjectPackageDto(available = true, filename = "webesp-firmware.zip", reason = ""),
+                firmware = listOf(FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000", sha256 = "new-sha"))
+            )
+        )
+
+        assertEquals(listOf("http://192.168.3.246:8765/firmware/webesp/app.bin"), fetcher.requests)
+        assertArrayEquals(byteArrayOf(0x55), assets.segments.single().bytes)
+        assertArrayEquals(
+            byteArrayOf(0x55),
+            cache.entries["firmware/${serverCacheToken("http://192.168.3.246:8765")}/webesp/app.bin/new-sha"]
+        )
+        assertFalse(cache.entries.containsKey("firmware/webesp/app.bin"))
+    }
+
+    @Test
+    fun `download falls back to project revision when sha256 is absent`() = runTest {
+        val fetcher = FakeBinaryAssetFetcher(
+            mapOf("http://192.168.3.246:8765/sdk/flash_para/bl616" to byteArrayOf(0x09))
+        )
+        val cache = InMemoryBinaryAssetCache(
+            mutableMapOf(
+                "firmware/${serverCacheToken("http://192.168.3.246:8765")}/webesp/app.bin/rev-a" to byteArrayOf(0x22)
+            )
+        )
+        val downloader = FirmwareArtifactDownloader(fetcher, cache)
+
+        val assets = downloader.download(
+            "http://192.168.3.246:8765",
+            ProjectDto(
+                id = "webesp",
+                name = "webesp",
+                chip = "bl616",
+                erase = "segment",
+                baudRate = 2_000_000,
+                revision = "rev-a",
+                packageInfo = ProjectPackageDto(available = true, filename = "webesp-firmware.zip", reason = ""),
+                firmware = listOf(FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000"))
+            )
+        )
+
+        assertEquals(listOf("http://192.168.3.246:8765/sdk/flash_para/bl616"), fetcher.requests)
+        assertArrayEquals(byteArrayOf(0x22), assets.segments.single().bytes)
     }
 
     @Test

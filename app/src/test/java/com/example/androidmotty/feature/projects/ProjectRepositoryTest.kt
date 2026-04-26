@@ -22,6 +22,7 @@ class ProjectRepositoryTest {
                             chip = "bl616",
                             erase = "segment",
                             baudRate = 2_000_000,
+                            revision = "rev-a",
                             packageInfo = ProjectPackageDto(
                                 available = true,
                                 filename = "webesp-firmware.zip",
@@ -31,7 +32,10 @@ class ProjectRepositoryTest {
                                 FirmwareDto(
                                     name = "Application",
                                     file = "webesp_bl616.bin",
-                                    addr = "0x010000"
+                                    addr = "0x010000",
+                                    sizeBytes = 65_536,
+                                    modifiedAt = "2026-04-24T03:04:07Z",
+                                    sha256 = "abc123"
                                 )
                             )
                         )
@@ -49,6 +53,7 @@ class ProjectRepositoryTest {
                 chip = "bl616",
                 erase = "segment",
                 baudRate = 2_000_000,
+                revision = "rev-a",
                 packageInfo = ProjectPackageSummary(
                     available = true,
                     filename = "webesp-firmware.zip",
@@ -59,7 +64,10 @@ class ProjectRepositoryTest {
                     ProjectFirmwareSummary(
                         name = "Application",
                         file = "webesp_bl616.bin",
-                        addr = "0x010000"
+                        addr = "0x010000",
+                        sizeBytes = 65_536,
+                        modifiedAt = "2026-04-24T03:04:07Z",
+                        sha256 = "abc123"
                     )
                 ),
                 firmwareCount = 1
@@ -80,6 +88,7 @@ class ProjectRepositoryTest {
                             chip = "unknown",
                             erase = "segment",
                             baudRate = 2_000_000,
+                            revision = "rev-fallback",
                             packageInfo = ProjectPackageDto(
                                 available = false,
                                 filename = "fallback-demo-firmware.zip",
@@ -89,7 +98,10 @@ class ProjectRepositoryTest {
                                 FirmwareDto(
                                     name = "Application",
                                     file = "fallback.bin",
-                                    addr = null
+                                    addr = null,
+                                    sizeBytes = null,
+                                    modifiedAt = null,
+                                    sha256 = null
                                 )
                             )
                         )
@@ -101,8 +113,12 @@ class ProjectRepositoryTest {
         val project = repository.fetchProjects("http://transformer.jx.lrfz.com:8765").single()
 
         assertFalse(project.isFlashReady)
+        assertEquals("rev-fallback", project.revision)
         assertFalse(project.packageInfo.available)
         assertEquals("firmware.json missing", project.packageInfo.reason)
         assertEquals(null, project.firmware.single().addr)
+        assertEquals(null, project.firmware.single().sizeBytes)
+        assertEquals(null, project.firmware.single().modifiedAt)
+        assertEquals(null, project.firmware.single().sha256)
     }
 }

@@ -427,8 +427,12 @@ fun AppShell(
                 MonitorReviewState.Evidence -> evidenceMonitorReviewState()
                 else -> runtimeState
             }
-            val selectedMonitorDeviceId = remember(monitorState.availableDevices) {
-                mutableStateOf(monitorState.availableDevices.firstOrNull()?.deviceId)
+            val selectedMonitorDeviceId = rememberSaveable { mutableStateOf<String?>(null) }
+            LaunchedEffect(monitorState.availableDevices) {
+                selectedMonitorDeviceId.value = resolveSelectedDeviceId(
+                    monitorState.availableDevices,
+                    selectedMonitorDeviceId.value
+                )
             }
             val selectedMonitorDevice = monitorState.availableDevices.firstOrNull {
                 it.deviceId == selectedMonitorDeviceId.value
@@ -526,8 +530,12 @@ fun AppShell(
             } else {
                 runtimeState
             }
-            val selectedTunnelDeviceId = remember(tunnelState.availableDevices) {
-                mutableStateOf(tunnelState.availableDevices.firstOrNull()?.deviceId)
+            val selectedTunnelDeviceId = rememberSaveable { mutableStateOf<String?>(null) }
+            LaunchedEffect(tunnelState.availableDevices) {
+                selectedTunnelDeviceId.value = resolveSelectedDeviceId(
+                    tunnelState.availableDevices,
+                    selectedTunnelDeviceId.value
+                )
             }
             val tunnelBaudDraft = rememberSaveable(debugLaunchRequest.tunnelReviewState) {
                 mutableStateOf(
@@ -652,8 +660,12 @@ fun AppShell(
                     baseUrl = currentBaseUrl.value.orEmpty()
                 )
             }
-            val selectedFlashDeviceId = remember(flashState.availableDevices) {
-                mutableStateOf(flashState.availableDevices.firstOrNull()?.deviceId)
+            val selectedFlashDeviceId = rememberSaveable { mutableStateOf<String?>(null) }
+            LaunchedEffect(flashState.availableDevices) {
+                selectedFlashDeviceId.value = resolveSelectedDeviceId(
+                    flashState.availableDevices,
+                    selectedFlashDeviceId.value
+                )
             }
             val flashSelection = remember { mutableStateOf<FlashProjectSelection?>(null) }
             val selectedFlashProjectId = (flashSelection.value as? FlashProjectSelection.Remote)?.projectId

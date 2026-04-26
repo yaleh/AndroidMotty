@@ -24,18 +24,23 @@ class MonitorSessionRuntimeTest {
     @Test
     fun `connect monitor requests permission opens connection and appends logs`() = runTest {
         val device = UsbSerialDevice(
-            deviceId = "usb-1",
+            deviceId = "usb-1:1",
+            physicalDeviceId = "usb-1",
+            portIndex = 1,
+            portCount = 2,
             displayName = "BL616 Demo Board",
             vendorId = 0x1A86,
             productId = 0x7523,
             hasPermission = false
         )
+        val openedDevices = mutableListOf<UsbSerialDevice>()
         val connection = FakeSerialConnection()
         val runtime = MonitorSessionRuntime(
             manager = FakeUsbSerialManager(
                 devices = listOf(device),
                 permissionGranted = true,
-                openedConnections = mutableListOf(connection)
+                openedConnections = mutableListOf(connection),
+                openedDevices = openedDevices
             ),
             tunnelClient = FakeTunnelClient(),
             runtimeScope = this,
@@ -53,6 +58,7 @@ class MonitorSessionRuntimeTest {
         assertEquals(listOf("BL616 Demo Board"), state.availableDevices.map { it.displayName })
         assertTrue(state.logs.any { it.contains("boot ok") })
         assertEquals(listOf(ControlLineState(true, true)), connection.controlLineStates)
+        assertEquals(listOf(device), openedDevices)
 
         runtime.disconnectAndAwait()
     }
@@ -60,19 +66,24 @@ class MonitorSessionRuntimeTest {
     @Test
     fun `connect tunnel owns serial session and bridges bytes both directions`() = runTest {
         val device = UsbSerialDevice(
-            deviceId = "usb-1",
+            deviceId = "usb-1:1",
+            physicalDeviceId = "usb-1",
+            portIndex = 1,
+            portCount = 2,
             displayName = "Tunnel Board",
             vendorId = 1,
             productId = 2,
             hasPermission = true
         )
+        val openedDevices = mutableListOf<UsbSerialDevice>()
         val serial = FakeSerialConnection()
         val tunnel = FakeTunnelConnection()
         val runtime = MonitorSessionRuntime(
             manager = FakeUsbSerialManager(
                 devices = listOf(device),
                 permissionGranted = true,
-                openedConnections = mutableListOf(serial)
+                openedConnections = mutableListOf(serial),
+                openedDevices = openedDevices
             ),
             tunnelClient = FakeTunnelClient(tunnel),
             runtimeScope = this,
@@ -97,6 +108,7 @@ class MonitorSessionRuntimeTest {
         assertEquals("ws->serial".encodeToByteArray().size.toLong(), runtime.state.tunnelDiagnostics.inboundBytes)
         assertEquals("Tunnel -> serial 10 B", runtime.state.tunnelDiagnostics.lastEvent)
         assertEquals(null, runtime.state.tunnelDiagnostics.lastError)
+        assertEquals(listOf(device), openedDevices)
 
         runtime.disconnectAndAwait()
         assertTrue(serial.closed)
@@ -358,18 +370,23 @@ class MonitorSessionRuntimeTest {
     @Test
     fun `start flash owns session and reports progress`() = runTest {
         val device = UsbSerialDevice(
-            deviceId = "usb-1",
+            deviceId = "usb-1:1",
+            physicalDeviceId = "usb-1",
+            portIndex = 1,
+            portCount = 2,
             displayName = "BL616 Flash Board",
             vendorId = 1,
             productId = 2,
             hasPermission = true
         )
+        val openedDevices = mutableListOf<UsbSerialDevice>()
         val connection = FakeSerialConnection()
         val runtime = MonitorSessionRuntime(
             manager = FakeUsbSerialManager(
                 devices = listOf(device),
                 permissionGranted = true,
-                openedConnections = mutableListOf(connection)
+                openedConnections = mutableListOf(connection),
+                openedDevices = openedDevices
             ),
             tunnelClient = FakeTunnelClient(),
             firmwareArtifactSource = FakeFirmwareArtifactSource(),
@@ -392,6 +409,7 @@ class MonitorSessionRuntimeTest {
         assertEquals(100, runtime.state.flashProgress?.percent)
         assertTrue(runtime.state.logs.any { it.contains("flash ok") })
         assertTrue(runtime.state.logs.any { it.contains("done") })
+        assertEquals(listOf(device), openedDevices)
     }
 
     @Test
@@ -482,13 +500,15 @@ class MonitorSessionRuntimeTest {
 private class FakeUsbSerialManager(
     private val devices: List<UsbSerialDevice>,
     private val permissionGranted: Boolean,
-    private val openedConnections: MutableList<FakeSerialConnection>
+    private val openedConnections: MutableList<FakeSerialConnection>,
+    private val openedDevices: MutableList<UsbSerialDevice> = mutableListOf()
 ) : UsbSerialManager {
     override suspend fun discoverDevices(): List<UsbSerialDevice> = devices
 
     override suspend fun requestPermission(device: UsbSerialDevice): Boolean = permissionGranted
 
     override suspend fun open(device: UsbSerialDevice, baudRate: Int): SerialConnection {
+        openedDevices += device
         return openedConnections.removeAt(0)
     }
 }

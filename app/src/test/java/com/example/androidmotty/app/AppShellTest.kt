@@ -175,6 +175,45 @@ class AppShellTest {
         )
     }
 
+    @Test
+    fun `format device identity appends stable port suffix for sibling ports`() {
+        assertEquals(
+            "1234:5678 USB Serial Port 2",
+            formatDeviceIdentity(
+                com.example.androidmotty.usb.UsbSerialDevice(
+                    deviceId = "usb0:1",
+                    physicalDeviceId = "usb0",
+                    portIndex = 1,
+                    portCount = 2,
+                    displayName = "USB Serial",
+                    vendorId = 0x1234,
+                    productId = 0x5678,
+                    hasPermission = true
+                )
+            )
+        )
+    }
+
+    @Test
+    fun `resolve selected device id keeps the selected sibling when it is still present`() {
+        val devices = listOf(
+            testDevice(deviceId = "usb0:0", physicalDeviceId = "usb0", portIndex = 0, portCount = 2),
+            testDevice(deviceId = "usb0:1", physicalDeviceId = "usb0", portIndex = 1, portCount = 2)
+        )
+
+        assertEquals("usb0:1", resolveSelectedDeviceId(devices, currentSelectedDeviceId = "usb0:1"))
+    }
+
+    @Test
+    fun `resolve selected device id falls back to first target when the selected sibling disappears`() {
+        val devices = listOf(
+            testDevice(deviceId = "usb0:0", physicalDeviceId = "usb0", portIndex = 0, portCount = 2),
+            testDevice(deviceId = "usb0:1", physicalDeviceId = "usb0", portIndex = 1, portCount = 2)
+        )
+
+        assertEquals("usb0:0", resolveSelectedDeviceId(devices, currentSelectedDeviceId = "missing"))
+    }
+
     private fun locateRepoRoot(): File {
         var current: File? = File(System.getProperty("user.dir"))
         repeat(5) {
@@ -186,8 +225,17 @@ class AppShellTest {
         error("Unable to locate repository root from ${System.getProperty("user.dir")}")
     }
 
-    private fun testDevice(hasPermission: Boolean) = com.example.androidmotty.usb.UsbSerialDevice(
-        deviceId = "usb0",
+    private fun testDevice(
+        hasPermission: Boolean = true,
+        deviceId: String = "usb0",
+        physicalDeviceId: String = deviceId,
+        portIndex: Int = 0,
+        portCount: Int = 1
+    ) = com.example.androidmotty.usb.UsbSerialDevice(
+        deviceId = deviceId,
+        physicalDeviceId = physicalDeviceId,
+        portIndex = portIndex,
+        portCount = portCount,
         displayName = "USB Serial",
         vendorId = 0x1234,
         productId = 0x5678,

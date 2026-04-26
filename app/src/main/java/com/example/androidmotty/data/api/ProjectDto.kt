@@ -6,6 +6,7 @@ data class ProjectDto(
     val chip: String,
     val erase: String,
     val baudRate: Int,
+    val revision: String? = null,
     val packageInfo: ProjectPackageDto,
     val firmware: List<FirmwareDto>
 )
@@ -19,5 +20,8 @@ data class ProjectPackageDto(
 data class FirmwareDto(
     val name: String,
     val file: String,
-    val addr: String?
+    val addr: String?,
+    val sizeBytes: Long? = null,
+    val modifiedAt: String? = null,
+    val sha256: String? = null
 )

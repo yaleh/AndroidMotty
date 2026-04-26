@@ -266,6 +266,53 @@ class UsbMonitorScreenTest {
     }
 
     @Test
+    fun monitorPageDistinguishesSiblingPortsInSelectionUi() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                UsbMonitorScreen(
+                    state = MonitorSessionState(
+                        availableDevices = listOf(
+                            UsbSerialDevice(
+                                deviceId = "usb0:0",
+                                physicalDeviceId = "usb0",
+                                portIndex = 0,
+                                portCount = 2,
+                                displayName = "Dual CDC",
+                                vendorId = 0x1234,
+                                productId = 0x5678,
+                                hasPermission = true
+                            ),
+                            UsbSerialDevice(
+                                deviceId = "usb0:1",
+                                physicalDeviceId = "usb0",
+                                portIndex = 1,
+                                portCount = 2,
+                                displayName = "Dual CDC",
+                                vendorId = 0x1234,
+                                productId = 0x5678,
+                                hasPermission = true
+                            )
+                        )
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onConnect = { _ -> },
+                    onDisconnect = {},
+                    onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
+                    onSetMonitorLineEnding = {},
+                    selectedDeviceIdOverride = "usb0:1",
+                    onSelectedDeviceIdChange = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("1234:5678 Dual CDC Port 2").assertIsDisplayed()
+        composeRule.onNodeWithText("Dual CDC Port 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Dual CDC Port 2").assertIsDisplayed()
+    }
+
+    @Test
     fun monitorPageExposesCommonBaudSelectorWhenIdle() {
         var baudDraft = "2000000"
         composeRule.setContent {

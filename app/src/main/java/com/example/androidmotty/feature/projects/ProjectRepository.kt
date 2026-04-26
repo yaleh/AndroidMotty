@@ -13,6 +13,7 @@ class ProjectRepository(
                 chip = dto.chip,
                 erase = dto.erase,
                 baudRate = dto.baudRate,
+                revision = dto.revision,
                 packageInfo = ProjectPackageSummary(
                     available = dto.packageInfo.available,
                     filename = dto.packageInfo.filename,
@@ -23,7 +24,10 @@ class ProjectRepository(
                     ProjectFirmwareSummary(
                         name = firmware.name,
                         file = firmware.file,
-                        addr = firmware.addr
+                        addr = firmware.addr,
+                        sizeBytes = firmware.sizeBytes,
+                        modifiedAt = firmware.modifiedAt,
+                        sha256 = firmware.sha256
                     )
                 },
                 firmwareCount = dto.firmware.size

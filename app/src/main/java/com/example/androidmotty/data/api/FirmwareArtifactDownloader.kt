@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.security.MessageDigest
 
 data class FirmwareSegmentAsset(
     val name: String,
@@ -37,10 +38,12 @@ class FirmwareArtifactDownloader(
 ) {
     suspend fun download(baseUrl: String, project: ProjectDto): DownloadedFirmwareAssets {
         val normalizedBaseUrl = baseUrl.trimEnd('/')
+        val serverToken = serverCacheToken(normalizedBaseUrl)
         val segments = project.firmware.map { firmware ->
-            val key = "firmware/${project.id}/${firmware.file}"
-            val bytes = cache.read(key) ?: fetcher.fetch("$normalizedBaseUrl/$key").also {
-                cache.write(key, it)
+            val cacheKey = firmwareCacheKey(serverToken, project, firmware)
+            val assetPath = "firmware/${project.id}/${firmware.file}"
+            val bytes = cache.read(cacheKey) ?: fetcher.fetch("$normalizedBaseUrl/$assetPath").also {
+                cache.write(cacheKey, it)
             }
             val addr = requireNotNull(firmware.addr) {
                 "Firmware address missing for ${project.id}/${firmware.file}"
@@ -52,9 +55,10 @@ class FirmwareArtifactDownloader(
             )
         }
 
-        val flashParaKey = "sdk/flash_para/${project.chip}"
-        val flashPara = cache.read(flashParaKey) ?: fetcher.fetch("$normalizedBaseUrl/$flashParaKey").also {
-            cache.write(flashParaKey, it)
+        val flashParaCacheKey = flashParaCacheKey(serverToken, project.chip)
+        val flashParaPath = "sdk/flash_para/${project.chip}"
+        val flashPara = cache.read(flashParaCacheKey) ?: fetcher.fetch("$normalizedBaseUrl/$flashParaPath").also {
+            cache.write(flashParaCacheKey, it)
         }
 
         return DownloadedFirmwareAssets(
@@ -64,6 +68,24 @@ class FirmwareArtifactDownloader(
             flashPara = flashPara
         )
     }
+}
+
+internal fun serverCacheToken(baseUrl: String): String {
+    val normalizedBaseUrl = baseUrl.trimEnd('/')
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(normalizedBaseUrl.encodeToByteArray())
+    return digest.joinToString("") { byte ->
+        "%02x".format(byte)
+    }
+}
+
+internal fun firmwareCacheKey(serverToken: String, project: ProjectDto, firmware: FirmwareDto): String {
+    val identity = firmware.sha256 ?: project.revision ?: "unversioned"
+    return "firmware/$serverToken/${project.id}/${firmware.file}/$identity"
+}
+
+internal fun flashParaCacheKey(serverToken: String, chip: String): String {
+    return "sdk/flash_para/$serverToken/$chip"
 }
 
 class CachedFirmwareArtifactSource(
@@ -76,6 +98,7 @@ class CachedFirmwareArtifactSource(
             chip = project.chip,
             erase = project.erase,
             baudRate = project.baudRate,
+            revision = project.revision,
             packageInfo = ProjectPackageDto(
                 available = project.packageInfo.available,
                 filename = project.packageInfo.filename,
@@ -85,7 +108,10 @@ class CachedFirmwareArtifactSource(
                 FirmwareDto(
                     name = firmware.name,
                     file = firmware.file,
-                    addr = firmware.addr
+                    addr = firmware.addr,
+                    sizeBytes = firmware.sizeBytes,
+                    modifiedAt = firmware.modifiedAt,
+                    sha256 = firmware.sha256
                 )
             }
         )

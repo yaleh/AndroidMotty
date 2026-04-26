@@ -54,7 +54,9 @@ import androidx.compose.ui.unit.dp
 import com.example.androidmotty.app.BaudRateSelector
 import com.example.androidmotty.app.SelectableDeviceCard
 import com.example.androidmotty.app.TaskPrimaryButton
+import com.example.androidmotty.app.formatDeviceDisplayName
 import com.example.androidmotty.app.formatDeviceIdentity
+import com.example.androidmotty.app.resolveSelectedDeviceId
 import com.example.androidmotty.app.ShellLayoutSpec
 import com.example.androidmotty.app.DebugDiagnostics
 import com.example.androidmotty.usb.MonitorConnectionState
@@ -141,10 +143,11 @@ fun UsbMonitorScreen(
     showPrimaryAction: Boolean = true
 ) {
     var monitorInputDraft by remember { mutableStateOf(TextFieldValue("")) }
-    var localSelectedDeviceId by remember(state.availableDevices) {
-        mutableStateOf(state.availableDevices.firstOrNull()?.deviceId)
+    var localSelectedDeviceId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.availableDevices) {
+        localSelectedDeviceId = resolveSelectedDeviceId(state.availableDevices, localSelectedDeviceId)
     }
-    val selectedDeviceId = selectedDeviceIdOverride ?: localSelectedDeviceId
+    val selectedDeviceId = resolveSelectedDeviceId(state.availableDevices, selectedDeviceIdOverride ?: localSelectedDeviceId)
     val onSelectDevice: (String) -> Unit = onSelectedDeviceIdChange ?: { localSelectedDeviceId = it }
     val selectedDevice = state.availableDevices.firstOrNull { it.deviceId == selectedDeviceId }
     val canDisconnect = state.connectionState == MonitorConnectionState.Monitoring ||
@@ -624,7 +627,7 @@ private fun UsbDeviceCard(
     onSelect: () -> Unit
 ) {
     SelectableDeviceCard(
-        title = device.displayName,
+        title = formatDeviceDisplayName(device),
         supporting = "VID:PID ${device.vendorId}:${device.productId}  Permission ${device.hasPermission}",
         selected = selected,
         actionLabel = if (selected) "Selected for monitor" else "Select for monitor",

@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.FileInputStream
+import org.junit.Assume.assumeTrue
 import org.junit.Assert.assertTrue
 import org.junit.Ignore
 import org.junit.Test
@@ -32,7 +33,7 @@ class AndroidUsbSerialManagerInstrumentedTest {
             true
         } else {
             val systemDevice = requireNotNull(
-                usbManager.deviceList.values.firstOrNull { it.deviceId.toString() == target.deviceId }
+                usbManager.deviceList.values.firstOrNull { it.deviceId.toString() == target.physicalDeviceId }
             ) { "Target USB device disappeared before permission request" }
 
             val permissionRequest = async { manager.requestPermission(target) }
@@ -59,6 +60,37 @@ class AndroidUsbSerialManagerInstrumentedTest {
         assertTrue("USB permission was not granted for ${target.displayName}", granted)
 
         manager.open(target, baudRate = 2_000_000).close()
+    }
+
+    @Test
+    fun discoversDualCdcBoardAsTwoSelectableTargets() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = AndroidUsbSerialManager(context)
+
+        val dualCdcTargets = manager.discoverDevices()
+            .filter { it.displayName.contains("Dual USB CDC") }
+
+        assumeTrue(
+            "Dual USB CDC board not attached; skipping hardware-specific validation",
+            dualCdcTargets.isNotEmpty()
+        )
+
+        assertTrue(
+            "Expected at least two selectable targets for the dual CDC board, got ${dualCdcTargets.size}",
+            dualCdcTargets.size >= 2
+        )
+        assertTrue(
+            "Expected sibling targets to share one physical device id",
+            dualCdcTargets.map { it.physicalDeviceId }.distinct().size == 1
+        )
+        assertTrue(
+            "Expected dual CDC targets to expose distinct port indexes",
+            dualCdcTargets.map { it.portIndex }.distinct().size >= 2
+        )
+        assertTrue(
+            "Expected sibling targets to share permission state",
+            dualCdcTargets.map { it.hasPermission }.distinct().size == 1
+        )
     }
 
     private fun hasUsbPermissionInDumpsys(

@@ -17,6 +17,7 @@ class ProjectListPresenterTest {
                             chip = "bl616",
                             erase = "segment",
                             baudRate = 2_000_000,
+                            revision = "rev-a",
                             packageInfo = ProjectPackageSummary(
                                 available = true,
                                 filename = "webesp-firmware.zip",
@@ -27,7 +28,10 @@ class ProjectListPresenterTest {
                                 ProjectFirmwareSummary(
                                     name = "Application",
                                     file = "webesp_bl616.bin",
-                                    addr = "0x010000"
+                                    addr = "0x010000",
+                                    sizeBytes = 65_536,
+                                    modifiedAt = "2026-04-24T03:04:07Z",
+                                    sha256 = "abc123"
                                 )
                             ),
                             firmwareCount = 3
@@ -49,6 +53,7 @@ class ProjectListPresenterTest {
                         chip = "bl616",
                         erase = "segment",
                         baudRate = 2_000_000,
+                        revision = "rev-a",
                         packageInfo = ProjectPackageSummary(
                             available = true,
                             filename = "webesp-firmware.zip",
@@ -59,7 +64,10 @@ class ProjectListPresenterTest {
                             ProjectFirmwareSummary(
                                 name = "Application",
                                 file = "webesp_bl616.bin",
-                                addr = "0x010000"
+                                addr = "0x010000",
+                                sizeBytes = 65_536,
+                                modifiedAt = "2026-04-24T03:04:07Z",
+                                sha256 = "abc123"
                             )
                         ),
                         firmwareCount = 3

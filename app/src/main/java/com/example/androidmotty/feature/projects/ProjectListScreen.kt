@@ -32,6 +32,7 @@ data class ProjectSummary(
     val chip: String,
     val erase: String,
     val baudRate: Int,
+    val revision: String? = null,
     val packageInfo: ProjectPackageSummary,
     val isFlashReady: Boolean,
     val firmware: List<ProjectFirmwareSummary>,
@@ -47,7 +48,10 @@ data class ProjectPackageSummary(
 data class ProjectFirmwareSummary(
     val name: String,
     val file: String,
-    val addr: String?
+    val addr: String?,
+    val sizeBytes: Long? = null,
+    val modifiedAt: String? = null,
+    val sha256: String? = null
 )
 
 data class ProjectListUiState(

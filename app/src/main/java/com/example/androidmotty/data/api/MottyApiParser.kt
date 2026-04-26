@@ -20,6 +20,7 @@ object MottyApiParser {
             chip = getString("chip"),
             erase = getString("erase"),
             baudRate = getInt("baud_rate"),
+            revision = optString("revision").takeIf { !isNull("revision") },
             packageInfo = getJSONObject("package").toProjectPackageDto(),
             firmware = getJSONArray("firmware").toFirmwareDtos()
         )
@@ -41,7 +42,10 @@ object MottyApiParser {
                     FirmwareDto(
                         name = item.getString("name"),
                         file = item.getString("file"),
-                        addr = item.optString("addr").takeIf { !item.isNull("addr") }
+                        addr = item.optString("addr").takeIf { !item.isNull("addr") },
+                        sizeBytes = item.optLong("size_bytes").takeIf { !item.isNull("size_bytes") },
+                        modifiedAt = item.optString("modified_at").takeIf { !item.isNull("modified_at") },
+                        sha256 = item.optString("sha256").takeIf { !item.isNull("sha256") }
                     )
                 )
             }

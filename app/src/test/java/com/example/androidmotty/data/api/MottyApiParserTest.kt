@@ -17,8 +17,12 @@ class MottyApiParserTest {
         assertEquals(1, projects.size)
         assertEquals("webesp", projects.single().id)
         assertEquals("bl616", projects.single().chip)
+        assertEquals("8d497f0fd95b6d7d14f5d0ee62f8ff0f8d8f0a1f6d9bfe8d7fa7a5c5f9ab1234", projects.single().revision)
         assertEquals(3, projects.single().firmware.size)
         assertEquals("webesp_bl616.bin", projects.single().firmware.last().file)
+        assertEquals(65536L, projects.single().firmware.last().sizeBytes)
+        assertEquals("2026-04-24T03:04:07Z", projects.single().firmware.last().modifiedAt)
+        assertEquals("5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9", projects.single().firmware.last().sha256)
         assertTrue(projects.single().packageInfo.available)
         assertEquals("webesp-firmware.zip", projects.single().packageInfo.filename)
         assertEquals("", projects.single().packageInfo.reason)
@@ -34,6 +38,7 @@ class MottyApiParserTest {
                 "chip": "unknown",
                 "erase": "segment",
                 "baud_rate": 2000000,
+                "revision": "fallback-revision",
                 "package": {
                   "available": false,
                   "filename": "fallback-demo-firmware.zip",
@@ -43,7 +48,10 @@ class MottyApiParserTest {
                   {
                     "name": "Application",
                     "file": "fallback.bin",
-                    "addr": null
+                    "addr": null,
+                    "size_bytes": null,
+                    "modified_at": null,
+                    "sha256": null
                   }
                 ]
               }
@@ -53,9 +61,13 @@ class MottyApiParserTest {
         val project = MottyApiParser.parseProjects(response).single()
 
         assertEquals("unknown", project.chip)
+        assertEquals("fallback-revision", project.revision)
         assertFalse(project.packageInfo.available)
         assertEquals("fallback-demo-firmware.zip", project.packageInfo.filename)
         assertEquals("firmware.json missing", project.packageInfo.reason)
         assertEquals(null, project.firmware.single().addr)
+        assertEquals(null, project.firmware.single().sizeBytes)
+        assertEquals(null, project.firmware.single().modifiedAt)
+        assertEquals(null, project.firmware.single().sha256)
     }
 }
