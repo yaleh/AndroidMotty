@@ -39,19 +39,27 @@ class MobilePreviewCatalogTest {
         assertTrue(flashStates.has("prototype"))
         assertTrue(flashStates.getJSONObject("runtime").getBoolean("primaryDisabled"))
         assertTrue(tunnelStates.getJSONObject("runtime").has("endpointLabel"))
-        assertTrue(tunnelStates.getJSONObject("runtime").has("deviceLabel"))
+        assertTrue(tunnelStates.getJSONObject("runtime").has("selectedDeviceLabel"))
         assertTrue(tunnelStates.getJSONObject("runtime").has("baudLabel"))
-        assertTrue(tunnelStates.getJSONObject("runtime").has("permissionLabel"))
+        assertTrue(tunnelStates.getJSONObject("runtime").has("statusMessage"))
+        assertTrue(tunnelStates.getJSONObject("runtime").has("devices"))
         assertTrue(tunnelStates.getJSONObject("runtime").has("statusMetrics"))
         assertTrue(tunnelStates.getJSONObject("runtime").has("statusLines"))
         assertTrue(tunnelStates.getJSONObject("prototype").has("endpointLabel"))
         assertTrue(flashStates.getJSONObject("runtime").has("endpointLabel"))
-        assertTrue(flashStates.getJSONObject("runtime").has("deviceLabel"))
+        assertTrue(flashStates.getJSONObject("runtime").has("selectedDeviceLabel"))
         assertTrue(flashStates.getJSONObject("runtime").has("baudLabel"))
-        assertTrue(flashStates.getJSONObject("runtime").has("permissionLabel"))
+        assertTrue(flashStates.getJSONObject("runtime").has("statusMessage"))
+        assertTrue(flashStates.getJSONObject("runtime").has("devices"))
         assertTrue(flashStates.getJSONObject("runtime").has("projectLabel"))
         assertTrue(flashStates.getJSONObject("runtime").has("projectError"))
         assertTrue(flashStates.getJSONObject("prototype").has("endpointLabel"))
+        assertTrue(monitorStates.getJSONObject("runtime").has("selectedDeviceLabel"))
+        assertTrue(monitorStates.getJSONObject("runtime").has("statusMessage"))
+        assertTrue(monitorStates.getJSONObject("runtime").has("devices"))
+        assertTrue(monitorStates.getJSONObject("expanded").getBoolean("dropdownExpanded"))
+        assertTrue(tunnelStates.getJSONObject("expanded").getBoolean("dropdownExpanded"))
+        assertTrue(flashStates.getJSONObject("expanded").getBoolean("dropdownExpanded"))
         assertTrue(catalog.getJSONObject("settings").has("title"))
         assertTrue(catalog.getJSONObject("settings").has("fieldLabel"))
         assertTrue(catalog.getJSONObject("settings").has("primaryAction"))
@@ -59,6 +67,18 @@ class MobilePreviewCatalogTest {
         assertTrue(!tunnelStates.getJSONObject("prototype").has("compactEndpointLabel"))
         assertTrue(!flashStates.getJSONObject("runtime").has("compactEndpointLabel"))
         assertTrue(!flashStates.getJSONObject("prototype").has("compactEndpointLabel"))
+        assertEquals(
+            "",
+            monitorStates.getJSONObject("runtime").getString("selectedDeviceLabel")
+        )
+        assertEquals(
+            "",
+            tunnelStates.getJSONObject("emptySelection").getString("selectedDeviceLabel")
+        )
+        assertEquals(
+            "",
+            flashStates.getJSONObject("emptySelection").getString("selectedDeviceLabel")
+        )
     }
 
     private fun locatePreviewHtml(): File {

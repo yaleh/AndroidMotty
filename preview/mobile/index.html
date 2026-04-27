@@ -14,10 +14,28 @@
           "defaultState": "runtime",
           "states": {
             "runtime": {
-              "deviceLabel": "No device selected",
+              "selectedDeviceLabel": "",
               "baudLabel": "2000000",
-              "permissionLabel": "PERMISSION PENDING",
-              "emptyText": "No serial target detected.",
+              "statusTone": "pending",
+              "statusMessage": "No serial target detected.",
+              "devices": [],
+              "contentBody": [
+                "Monitor idle.",
+                "Session owner: none.",
+                "Waiting for serial output..."
+              ],
+              "clearActionLabel": "Clear",
+              "lineEnding": "LF",
+              "placeholder": "Connect to send commands",
+              "primaryAction": "CONNECT",
+              "primaryDisabled": true
+            },
+            "emptySelection": {
+              "selectedDeviceLabel": "",
+              "baudLabel": "2000000",
+              "statusTone": "pending",
+              "statusMessage": "No serial target detected.",
+              "devices": [],
               "contentBody": [
                 "Monitor idle.",
                 "Session owner: none.",
@@ -30,9 +48,17 @@
               "primaryDisabled": true
             },
             "prototype": {
-              "deviceLabel": "1A86:7523 bl616",
+              "selectedDeviceLabel": "1A86:7523 BL616 primary port",
               "baudLabel": "115200",
-              "permissionLabel": "PERMISSION GRANTED",
+              "statusTone": "granted",
+              "statusMessage": "Ready for selected device.",
+              "devices": [
+                {
+                  "label": "1A86:7523 BL616 primary port",
+                  "detail": "VID:PID 1A86:7523   Permission granted   Port 1",
+                  "selected": true
+                }
+              ],
               "contentBody": [
                 "MOTTY v1.0.0 initializing...",
                 "[OK] Serial connection established.",
@@ -44,9 +70,17 @@
               "primaryAction": "CONNECT"
             },
             "evidence": {
-              "deviceLabel": "1A86:7523 bl616",
+              "selectedDeviceLabel": "1A86:7523 BL616 primary port",
               "baudLabel": "115200",
-              "permissionLabel": "PERMISSION GRANTED",
+              "statusTone": "granted",
+              "statusMessage": "Ready for selected device.",
+              "devices": [
+                {
+                  "label": "1A86:7523 BL616 primary port",
+                  "detail": "VID:PID 1A86:7523   Permission granted   Port 1",
+                  "selected": true
+                }
+              ],
               "contentBody": [
                 "MOTTY v1.0.0 initializing...",
                 "[OK] Serial connection established.",
@@ -56,6 +90,34 @@
               "placeholder": "Type command",
               "clearActionLabel": "Clear",
               "hidePrimaryAction": true
+            },
+            "expanded": {
+              "selectedDeviceLabel": "LC-BL616 data port",
+              "baudLabel": "2000000",
+              "statusTone": "pending",
+              "statusMessage": "Permission required for selected device.",
+              "dropdownExpanded": true,
+              "devices": [
+                {
+                  "label": "LC-BL616 shell port",
+                  "detail": "VID:PID FFFF:6162   Permission granted   Port 1",
+                  "selected": false
+                },
+                {
+                  "label": "LC-BL616 data port",
+                  "detail": "VID:PID FFFF:6162   Permission pending   Port 2",
+                  "selected": true
+                }
+              ],
+              "contentBody": [
+                "Monitor idle.",
+                "Session owner: none.",
+                "Waiting for serial output..."
+              ],
+              "clearActionLabel": "Clear",
+              "lineEnding": "LF",
+              "placeholder": "Connect to send commands",
+              "primaryAction": "CONNECT"
             }
           }
         },
@@ -63,10 +125,23 @@
           "defaultState": "runtime",
           "states": {
             "runtime": {
-              "deviceLabel": "No device selected",
+              "selectedDeviceLabel": "",
               "baudLabel": "2000000",
-              "permissionLabel": "PERMISSION PENDING",
-              "emptyText": "No serial target detected.",
+              "statusTone": "pending",
+              "statusMessage": "No serial target detected.",
+              "devices": [],
+              "endpointLabel": "http://localhost",
+              "statusMetrics": ["In 0/0B", "Out 0/0B"],
+              "statusLines": ["No tunnel activity yet", "No tunnel error"],
+              "primaryAction": "CONNECT",
+              "primaryDisabled": true
+            },
+            "emptySelection": {
+              "selectedDeviceLabel": "",
+              "baudLabel": "2000000",
+              "statusTone": "pending",
+              "statusMessage": "No serial target detected.",
+              "devices": [],
               "endpointLabel": "http://localhost",
               "statusMetrics": ["In 0/0B", "Out 0/0B"],
               "statusLines": ["No tunnel activity yet", "No tunnel error"],
@@ -74,13 +149,44 @@
               "primaryDisabled": true
             },
             "prototype": {
-              "deviceLabel": "1A86:7523 bl616",
+              "selectedDeviceLabel": "1A86:7523 BL616 data port",
               "baudLabel": "115200",
-              "permissionLabel": "PERMISSION GRANTED",
-              "endpointLabel": "https://api.motty.local:8443",
+              "statusTone": "granted",
+              "statusMessage": "Ready for selected device.",
+              "devices": [
+                {
+                  "label": "1A86:7523 BL616 data port",
+                  "detail": "VID:PID 1A86:7523   Permission granted   Port 2",
+                  "selected": true
+                }
+              ],
+              "endpointLabel": "https://api.motty.local:8443/tunnel/webesp-alpha",
               "statusMetrics": ["In 4/128B", "Out 3/96B"],
               "statusLines": ["Tunnel bridge active", "No tunnel error"],
               "primaryAction": "DISCONNECT"
+            },
+            "expanded": {
+              "selectedDeviceLabel": "LC-BL616 data port",
+              "baudLabel": "2000000",
+              "statusTone": "pending",
+              "statusMessage": "Permission required for selected device.",
+              "dropdownExpanded": true,
+              "devices": [
+                {
+                  "label": "LC-BL616 shell port",
+                  "detail": "VID:PID FFFF:6162   Permission granted   Port 1",
+                  "selected": false
+                },
+                {
+                  "label": "LC-BL616 data port",
+                  "detail": "VID:PID FFFF:6162   Permission pending   Port 2",
+                  "selected": true
+                }
+              ],
+              "endpointLabel": "https://api.motty.local:8443/tunnel/webesp-alpha",
+              "statusMetrics": ["In 0/0B", "Out 0/0B"],
+              "statusLines": ["No tunnel activity yet", "No tunnel error"],
+              "primaryAction": "CONNECT"
             }
           }
         },
@@ -88,10 +194,23 @@
           "defaultState": "runtime",
           "states": {
             "runtime": {
-              "deviceLabel": "No device selected",
+              "selectedDeviceLabel": "",
               "baudLabel": "2000000",
-              "permissionLabel": "PERMISSION PENDING",
-              "emptyText": "No serial target detected.",
+              "statusTone": "pending",
+              "statusMessage": "No serial target detected.",
+              "devices": [],
+              "endpointLabel": "http://localhost",
+              "projectLabel": "No project available",
+              "projectError": "Failed to connect to localhost/127.0.0.1:80",
+              "primaryAction": "Start flash",
+              "primaryDisabled": true
+            },
+            "emptySelection": {
+              "selectedDeviceLabel": "",
+              "baudLabel": "2000000",
+              "statusTone": "pending",
+              "statusMessage": "No serial target detected.",
+              "devices": [],
               "endpointLabel": "http://localhost",
               "projectLabel": "No project available",
               "projectError": "Failed to connect to localhost/127.0.0.1:80",
@@ -99,18 +218,54 @@
               "primaryDisabled": true
             },
             "prototype": {
-              "deviceLabel": "1A86:7523 bl616",
+              "selectedDeviceLabel": "FFFF:6162 LC-BL616 USB CDC ECM Port 2",
               "baudLabel": "115200",
-              "permissionLabel": "PERMISSION GRANTED",
-              "endpointLabel": "https://api.motty.local:8443",
+              "statusTone": "granted",
+              "statusMessage": "Ready for selected device.",
+              "devices": [
+                {
+                  "label": "FFFF:6162 LC-BL616 USB CDC ECM Port 2",
+                  "detail": "VID:PID FFFF:6162   Permission granted   Port 2",
+                  "selected": true
+                }
+              ],
+              "endpointLabel": "https://api.motty.local:8443/projects/webesp/release/rev-20260424",
               "projectLabel": "bl616-main_v1.2",
               "projectSummary": "Artifacts: 3    Erase: chip erase",
               "progressLine": "Write 62%  0x2300",
               "artifactLines": [
-                "Package: bl616-main_v1.2.zip",
+                "Package: bl616-main_v1.2-rev-20260424.zip",
                 "Boot2  boot2_bl616_isp_release_v8.1.8.bin  0x000000",
                 "Partition  partition.bin  0x00E000",
                 "Application  webesp_bl616.bin  0x010000"
+              ],
+              "primaryAction": "Start flash"
+            },
+            "expanded": {
+              "selectedDeviceLabel": "LC-BL616 data port",
+              "baudLabel": "2000000",
+              "statusTone": "pending",
+              "statusMessage": "Permission required for selected device.",
+              "dropdownExpanded": true,
+              "devices": [
+                {
+                  "label": "LC-BL616 shell port",
+                  "detail": "VID:PID FFFF:6162   Permission granted   Port 1",
+                  "selected": false
+                },
+                {
+                  "label": "LC-BL616 data port",
+                  "detail": "VID:PID FFFF:6162   Permission pending   Port 2",
+                  "selected": true
+                }
+              ],
+              "endpointLabel": "https://api.motty.local:8443/projects/webesp/release/rev-20260424",
+              "projectLabel": "bl616-main_v1.2",
+              "projectSummary": "Artifacts: 3    Erase: chip erase",
+              "progressLine": "Waiting for flash run",
+              "artifactLines": [
+                "Package: bl616-main_v1.2-rev-20260424.zip",
+                "Boot2  boot2_bl616_isp_release_v8.1.8.bin  0x000000"
               ],
               "primaryAction": "Start flash"
             }

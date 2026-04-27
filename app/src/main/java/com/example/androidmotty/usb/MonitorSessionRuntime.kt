@@ -44,6 +44,8 @@ class MonitorSessionRuntime(
     private var activeTunnel: TunnelConnection? = null
     private var sessionJob: Job? = null
     private var desiredOwner: SessionOwner = SessionOwner.None
+    private var monitorPartialLine: String = ""
+    private var hasProvisionalMonitorLine: Boolean = false
 
     suspend fun refreshDevices() {
         state = state.copy(
@@ -213,6 +215,7 @@ class MonitorSessionRuntime(
     }
 
     fun clearMonitorHistory() {
+        resetMonitorOutputBuffer()
         state = state.copy(
             logs = emptyList(),
             lastMonitorSendError = null
@@ -232,6 +235,9 @@ class MonitorSessionRuntime(
 
             runCatching {
                 val payload = buildMonitorInputPayload(text, state.monitorLineEnding)
+                serialDebugLog(
+                    "monitor_send lineEnding=${state.monitorLineEnding.name} textChars=${text.length} payloadBytes=${payload.size} hex=${payload.toHexString()}"
+                )
                 connection.write(payload)
             }.onSuccess {
                 state = state.copy(
@@ -248,7 +254,11 @@ class MonitorSessionRuntime(
     }
 
     private suspend fun openAuthorizedConnection(device: UsbSerialDevice, baudRate: Int): SerialConnection? {
+        serialDebugLog(
+            "open_authorized start device=${device.deviceId} physical=${device.physicalDeviceId} portIndex=${device.portIndex} hasPermission=${device.hasPermission} baudRate=$baudRate"
+        )
         val granted = device.hasPermission || manager.requestPermission(device)
+        serialDebugLog("open_authorized permissionResult=$granted device=${device.deviceId}")
         if (!granted) {
             state = state.copy(
                 connectionState = MonitorConnectionState.Error,
@@ -263,7 +273,9 @@ class MonitorSessionRuntime(
         }
 
         return runCatching {
+            serialDebugLog("open_authorized opening device=${device.deviceId}")
             manager.open(device, baudRate).also { connection ->
+                serialDebugLog("open_authorized opened device=${device.deviceId}")
                 connection.setControlLines(dataTerminalReady = true, requestToSend = true)
             }
         }
@@ -283,11 +295,11 @@ class MonitorSessionRuntime(
 
     private suspend fun runMonitorSession(connection: SerialConnection) {
         try {
-            while (desiredOwner == SessionOwner.Monitor) {
-                val payload = connection.read() ?: break
-                if (payload.isEmpty()) continue
-                state = state.copy(logs = state.logs + payload.decodeToString())
-            }
+                while (desiredOwner == SessionOwner.Monitor) {
+                    val payload = connection.read() ?: break
+                    if (payload.isEmpty()) continue
+                    appendMonitorOutput(payload.decodeToString())
+                }
             if (desiredOwner == SessionOwner.Monitor) {
                 desiredOwner = SessionOwner.None
                 state = state.copy(
@@ -311,6 +323,7 @@ class MonitorSessionRuntime(
                 )
             }
         } finally {
+            resetMonitorOutputBuffer()
             activeConnection = null
             connection.close()
         }
@@ -530,10 +543,47 @@ class MonitorSessionRuntime(
         flashProgrammer.abort()
         sessionJob?.cancelAndJoin()
         sessionJob = null
+        resetMonitorOutputBuffer()
         activeTunnel?.close()
         activeTunnel = null
         activeConnection?.close()
         activeConnection = null
+    }
+
+    private fun appendMonitorOutput(rawChunk: String) {
+        val cleanedChunk = stripAnsiControlSequences(rawChunk)
+        if (cleanedChunk.isEmpty()) return
+
+        val updatedLogs = state.logs.toMutableList()
+        if (hasProvisionalMonitorLine && updatedLogs.isNotEmpty()) {
+            updatedLogs.removeAt(updatedLogs.lastIndex)
+            hasProvisionalMonitorLine = false
+        }
+
+        val normalizedChunk = cleanedChunk
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+        val mergedChunk = monitorPartialLine + normalizedChunk
+        val segments = mergedChunk.split('\n')
+        val endsWithNewline = mergedChunk.endsWith('\n')
+        val completedCount = if (endsWithNewline) segments.size else segments.size - 1
+
+        for (index in 0 until completedCount.coerceAtLeast(0)) {
+            updatedLogs += segments[index]
+        }
+
+        monitorPartialLine = if (endsWithNewline) "" else segments.lastOrNull().orEmpty()
+        if (monitorPartialLine.isNotEmpty()) {
+            updatedLogs += monitorPartialLine
+            hasProvisionalMonitorLine = true
+        }
+
+        state = state.copy(logs = updatedLogs)
+    }
+
+    private fun resetMonitorOutputBuffer() {
+        monitorPartialLine = ""
+        hasProvisionalMonitorLine = false
     }
 
     private fun recordTunnelOutbound(size: Int, event: String) {
@@ -635,6 +685,12 @@ class MonitorSessionRuntime(
 private fun buildMonitorInputPayload(text: String, lineEnding: MonitorLineEnding): ByteArray {
     return (text + lineEnding.suffix).encodeToByteArray()
 }
+
+private fun stripAnsiControlSequences(text: String): String {
+    return AnsiControlSequenceRegex.replace(text, "")
+}
+
+private val AnsiControlSequenceRegex = Regex("\\u001B\\[[0-9;?]*[ -/]*[@-~]")
 
 private object UnsupportedFirmwareArtifactSource : FirmwareArtifactSource {
     override suspend fun download(baseUrl: String, project: ProjectSummary): com.example.androidmotty.data.api.DownloadedFirmwareAssets {

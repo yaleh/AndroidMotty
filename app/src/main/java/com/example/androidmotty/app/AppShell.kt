@@ -447,6 +447,35 @@ fun AppShell(
                 )
             }
             val selectedMonitorBaudRate = monitorBaudDraft.value.toIntOrNull()?.takeIf { it > 0 }
+            LaunchedEffect(
+                debugLaunchRequest.debugNonce,
+                debugLaunchRequest.monitorAction,
+                monitorState.availableDevices
+            ) {
+                if (isMonitorReviewState) return@LaunchedEffect
+                when (debugLaunchRequest.monitorAction) {
+                    "connect" -> {
+                        val targetDevice = monitorState.availableDevices.resolveDebugMonitorDevice(
+                            portIndex = debugLaunchRequest.monitorPortIndex,
+                            selectedDevice = selectedMonitorDevice
+                        ) ?: return@LaunchedEffect
+                        selectedMonitorDeviceId.value = targetDevice.deviceId
+                        val baudRate = debugLaunchRequest.monitorBaudRate
+                            ?.takeIf { it > 0 }
+                            ?: selectedMonitorBaudRate
+                            ?: return@LaunchedEffect
+                        runtime.connectMonitor(targetDevice, baudRate = baudRate)
+                    }
+
+                    "send" -> {
+                        debugLaunchRequest.monitorLineEnding
+                            ?.toMonitorLineEndingOrNull()
+                            ?.let(runtime::setMonitorLineEnding)
+                        val command = debugLaunchRequest.monitorCommand ?: return@LaunchedEffect
+                        runtime.sendMonitorInput(command)
+                    }
+                }
+            }
             val canDisconnectMonitor = monitorState.connectionState == MonitorConnectionState.Monitoring ||
                 monitorState.connectionState == MonitorConnectionState.Connecting ||
                 monitorState.connectionState == MonitorConnectionState.Tunneling ||
@@ -593,7 +622,11 @@ fun AppShell(
             ) {
                 TunnelTaskPage(
                     devices = tunnelState.availableDevices,
-                    endpointLabel = currentBaseUrl.value.orEmpty(),
+                    endpointLabel = if (debugLaunchRequest.tunnelReviewState == ScreenReviewState.Prototype) {
+                        prototypeTunnelEndpointLabel()
+                    } else {
+                        currentBaseUrl.value.orEmpty()
+                    },
                     lockedMessage = taskNavigationLockedMessageForRoute(
                         currentRoute = AppDestination.Tunnel.route,
                         sessionOwner = tunnelState.owner
@@ -820,7 +853,11 @@ fun AppShell(
             ) {
                 FlashTaskPage(
                     devices = flashState.availableDevices,
-                    endpointLabel = currentBaseUrl.value.orEmpty(),
+                    endpointLabel = if (debugLaunchRequest.flashReviewState == ScreenReviewState.Prototype) {
+                        prototypeFlashEndpointLabel()
+                    } else {
+                        currentBaseUrl.value.orEmpty()
+                    },
                     projectState = flashProjectState,
                     selection = flashSelection.value,
                     flashProgress = flashState.flashProgress,
@@ -1062,7 +1099,7 @@ private fun prototypeMonitorReviewState(): MonitorSessionState {
         availableDevices = listOf(
             UsbSerialDevice(
                 deviceId = "prototype-usb",
-                displayName = "bl616",
+                displayName = "BL616 primary port",
                 vendorId = 0x1A86,
                 productId = 0x7523,
                 hasPermission = true
@@ -1079,6 +1116,24 @@ private fun prototypeMonitorReviewState(): MonitorSessionState {
         monitorLineEnding = MonitorLineEnding.CRLF,
         canSendMonitorInput = false
     )
+}
+
+private fun List<UsbSerialDevice>.resolveDebugMonitorDevice(
+    portIndex: Int?,
+    selectedDevice: UsbSerialDevice?
+): UsbSerialDevice? {
+    return portIndex?.let { requestedPortIndex ->
+        firstOrNull { it.portIndex == requestedPortIndex }
+    } ?: selectedDevice ?: firstOrNull()
+}
+
+private fun String.toMonitorLineEndingOrNull(): MonitorLineEnding? {
+    return when (uppercase()) {
+        MonitorLineEnding.None.name.uppercase() -> MonitorLineEnding.None
+        MonitorLineEnding.LF.name.uppercase() -> MonitorLineEnding.LF
+        MonitorLineEnding.CRLF.name.uppercase() -> MonitorLineEnding.CRLF
+        else -> null
+    }
 }
 
 private fun evidenceMonitorReviewState(): MonitorSessionState {
@@ -1109,7 +1164,7 @@ private fun prototypeTunnelReviewState(): MonitorSessionState {
         availableDevices = listOf(
             UsbSerialDevice(
                 deviceId = "prototype-tunnel-usb",
-                displayName = "bl616",
+                displayName = "BL616 data port",
                 vendorId = 0x1A86,
                 productId = 0x7523,
                 hasPermission = true
@@ -1118,12 +1173,12 @@ private fun prototypeTunnelReviewState(): MonitorSessionState {
         connectionState = MonitorConnectionState.ReconnectingTunnel,
         owner = SessionOwner.Tunnel,
         tunnelDiagnostics = TunnelDiagnostics(
-            inboundFrames = 12,
-            inboundBytes = 992,
-            outboundFrames = 10,
-            outboundBytes = 744,
-            lastEvent = "WebSocket opened",
-            lastError = "timeout"
+            inboundFrames = 4,
+            inboundBytes = 128,
+            outboundFrames = 3,
+            outboundBytes = 96,
+            lastEvent = "Tunnel bridge active",
+            lastError = "No tunnel error"
         )
     )
 }
@@ -1133,7 +1188,7 @@ private fun prototypeFlashReviewState(): MonitorSessionState {
         availableDevices = listOf(
             UsbSerialDevice(
                 deviceId = "prototype-flash-usb",
-                displayName = "bl616",
+                displayName = "LC-BL616 USB CDC ECM Port 2",
                 vendorId = 0x1A86,
                 productId = 0x7523,
                 hasPermission = true
@@ -1154,32 +1209,33 @@ private fun prototypeFlashProjectState(): ProjectListUiState {
         isLoading = false,
         projects = listOf(
             ProjectSummary(
-                id = "demo-board",
+                id = "rev-20260424",
                 name = "bl616-main_v1.2",
                 chip = "bl616",
                 erase = "chip erase",
                 baudRate = 115_200,
+                revision = "rev-20260424",
                 packageInfo = ProjectPackageSummary(
                     available = true,
-                    filename = "demo-board-firmware.zip",
+                    filename = "bl616-main_v1.2-rev-20260424.zip",
                     reason = ""
                 ),
                 isFlashReady = true,
                 firmware = listOf(
                     ProjectFirmwareSummary(
-                        name = "firmware_image.bin",
-                        file = "firmware_image.bin",
+                        name = "Boot2",
+                        file = "boot2_bl616_isp_release_v8.1.8.bin",
                         addr = "0x0"
                     ),
                     ProjectFirmwareSummary(
-                        name = "checksum.sha256",
-                        file = "checksum.sha256",
-                        addr = "-"
+                        name = "Partition",
+                        file = "partition.bin",
+                        addr = "0x00E000"
                     ),
                     ProjectFirmwareSummary(
-                        name = "application_config.json",
-                        file = "application_config.json",
-                        addr = "-"
+                        name = "Application",
+                        file = "application.bin",
+                        addr = "0x010000"
                     )
                 ),
                 firmwareCount = 3

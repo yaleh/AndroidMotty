@@ -42,6 +42,33 @@
 
   const navItems = ["monitor", "tunnel", "flash", "settings"];
 
+  const normalizeSerialState = (state) => {
+    if (!state || !Array.isArray(state.devices)) return state;
+    const selectedDevice = state.devices.find((device) => device.selected) || state.devices[0];
+    return {
+      ...state,
+      selectedDeviceLabel: state.devices?.length ? state.selectedDeviceLabel || selectedDevice.label : "",
+      devices: state.devices.map((device) => ({
+        ...device,
+        selected: Boolean(selectedDevice && device.label === selectedDevice.label && device.detail === selectedDevice.detail)
+      }))
+    };
+  };
+
+  const renderDeviceOptions = (state) => {
+    if (!state.dropdownExpanded || !state.devices?.length) return "";
+    return `
+      <div class="device-dropdown">
+        ${state.devices.map((device) => `
+          <button class="device-option ${device.selected ? "device-option-selected" : ""}">
+            <span class="device-option-title">${device.label}</span>
+            <span class="device-option-meta">${device.detail}</span>
+          </button>
+        `).join("")}
+      </div>
+    `;
+  };
+
   const renderNav = () => `
     <nav class="bottom-nav">
       ${navItems.map((item) => `<a class="nav-item ${item === screen ? "nav-item-active" : ""}" href="?screen=${item}${screen === item && params.get("state") ? `&state=${params.get("state")}` : ""}">${navIcon(item)}<span>${item.toUpperCase()}</span></a>`).join("")}
@@ -50,16 +77,18 @@
 
   const renderSerialCard = (state) => `
     <section class="card serial-card serial-card-monitor">
-      <div class="monitor-panel-row">
+      <div class="serial-top-row">
         <div class="monitor-device-glyph">${uiGlyph("device")}</div>
-        <div class="panel-field"><span class="panel-field-text">${state.deviceLabel}</span><span class="field-chevron">${uiGlyph("chevron")}</span></div>
-        <div class="panel-field panel-field-compact"><span class="panel-field-text">${state.baudLabel}</span><span class="field-chevron">${uiGlyph("chevron")}</span></div>
+        <div class="panel-field panel-field-primary"><span class="panel-field-text">${state.selectedDeviceLabel || ""}</span><span class="field-chevron">${uiGlyph("chevron")}</span></div>
+        <div class="panel-field panel-field-secondary"><span class="panel-field-text">${state.baudLabel}</span><span class="field-chevron">${uiGlyph("chevron")}</span></div>
       </div>
-      <div class="monitor-status-row">
-        <p class="monitor-permission ${state.permissionLabel.includes("GRANTED") ? "monitor-permission-granted" : ""}">${uiGlyph(state.permissionLabel.includes("GRANTED") ? "check" : "pending")}<span>${state.permissionLabel}</span></p>
-        <button class="ghost-action" aria-label="Refresh devices">${uiGlyph("refresh")}</button>
+      ${renderDeviceOptions(state)}
+      <div class="serial-meta-row">
+        <p class="monitor-permission ${state.statusTone === "granted" ? "monitor-permission-granted" : ""}">${uiGlyph(state.statusTone === "granted" ? "check" : "pending")}<span>${state.statusMessage}</span></p>
+        <div class="serial-meta-actions">
+          <button class="ghost-action" aria-label="Refresh devices">${uiGlyph("refresh")}</button>
+        </div>
       </div>
-      ${state.emptyText ? `<p class="support-copy support-copy-spaced">${state.emptyText}</p>` : ""}
     </section>
   `;
 
@@ -68,7 +97,6 @@
       <div class="endpoint-row">
         <div class="feature-glyph">${uiGlyph("endpoint")}</div>
         <div class="endpoint-copy">
-          <p class="endpoint-label">Service endpoint</p>
           <p class="endpoint-value">${state.endpointLabel}</p>
         </div>
         <button class="ghost-action" aria-label="Edit endpoint">${navIcon("settings")}</button>
@@ -77,11 +105,11 @@
   `;
 
   const renderTunnelScreen = (state) => `
-    <main class="phone-shell phone-shell-task">
+    <main class="phone-shell phone-shell-task phone-shell-tunnel">
       ${renderSerialCard(state)}
       ${renderEndpointCard(state)}
       <section class="card task-status-card">
-        <div class="metric-pill-row">${state.statusMetrics.map((item, index) => `<span class="metric-pill ${index === 0 ? "metric-pill-active" : ""}">${item}</span>`).join("")}</div>
+        <div class="metric-pill-row metric-pill-row-compact">${state.statusMetrics.map((item, index) => `<span class="metric-pill ${index === 0 ? "metric-pill-active" : ""}">${item}</span>`).join("")}</div>
         <div class="status-stack">${state.statusLines.map((line) => `<p class="status-line">${line}</p>`).join("")}</div>
       </section>
       <button class="primary-action ${state.primaryDisabled ? "primary-action-disabled" : ""}">${state.primaryAction.toUpperCase()}</button>
@@ -90,7 +118,7 @@
   `;
 
   const renderFlashScreen = (state) => `
-    <main class="phone-shell phone-shell-task">
+    <main class="phone-shell phone-shell-task phone-shell-flash">
       ${renderSerialCard(state)}
       ${renderEndpointCard(state)}
       <section class="card flash-project-card">
@@ -99,10 +127,10 @@
           <div class="panel-field"><span class="panel-field-text">${state.projectLabel}</span><span class="field-chevron">${uiGlyph("chevron")}</span></div>
           <button class="ghost-action flash-refresh" aria-label="Refresh projects">${uiGlyph("refresh")}</button>
         </div>
-        ${state.projectSummary ? `<p class="support-copy">${state.projectSummary}</p>` : ""}
-        ${state.progressLine ? `<p class="status-line">${state.progressLine}</p>` : ""}
+        ${state.projectSummary ? `<p class="support-copy project-summary-copy">${state.projectSummary}</p>` : ""}
+        ${state.progressLine ? `<p class="status-line status-line-strong">${state.progressLine}</p>` : ""}
         ${state.projectError ? `<p class="error-copy">${state.projectError}</p>` : ""}
-        ${state.artifactLines ? `<div class="artifact-stack">${state.artifactLines.map((line) => `<p class="artifact-line">${line}</p>`).join("")}</div>` : ""}
+        ${state.artifactLines ? `<div class="artifact-stack artifact-stack-flat">${state.artifactLines.map((line) => `<p class="artifact-line artifact-line-flat">${line}</p>`).join("")}</div>` : ""}
       </section>
       <button class="primary-action ${state.primaryDisabled ? "primary-action-disabled" : ""}">${state.primaryAction.toUpperCase()}</button>
       ${renderNav()}
@@ -128,42 +156,34 @@
   `;
 
   if (screen === "monitor") {
+    const serialState = normalizeSerialState(state);
     app.innerHTML = `
       <main class="phone-shell phone-shell-monitor">
-        <section class="card serial-card serial-card-monitor">
-          <div class="monitor-panel-row">
-            <div class="monitor-device-glyph">${uiGlyph("device")}</div>
-            <div class="panel-field"><span class="panel-field-text">${state.deviceLabel}</span><span class="field-chevron">${uiGlyph("chevron")}</span></div>
-            <div class="panel-field panel-field-compact"><span class="panel-field-text">${state.baudLabel}</span><span class="field-chevron">${uiGlyph("chevron")}</span></div>
-          </div>
-          <div class="monitor-status-row">
-            <p class="monitor-permission ${state.permissionLabel.includes("GRANTED") ? "monitor-permission-granted" : ""}">${uiGlyph(state.permissionLabel.includes("GRANTED") ? "check" : "pending")}<span>${state.permissionLabel}</span></p>
-            <button class="ghost-action" aria-label="Refresh devices">${uiGlyph("refresh")}</button>
-          </div>
-          ${state.emptyText ? `<p class="support-copy support-copy-spaced">${state.emptyText}</p>` : ""}
-        </section>
-        <section class="card task-card monitor-terminal">
-          ${state.clearActionLabel ? `<div class="monitor-status-row monitor-terminal-toolbar"><button class="terminal-chip terminal-chip-clear">${uiGlyph("clear")}<span>${state.clearActionLabel}</span></button></div>` : ""}
-          <div class="body-list monitor-console">${state.contentBody.map((line) => `<p>${line}</p>`).join("")}</div>
+        ${renderSerialCard(serialState)}
+        <section class="card task-card monitor-terminal monitor-workbench">
+          <div class="body-list monitor-console monitor-console-scroll">${serialState.contentBody.map((line) => `<p>${line}</p>`).join("")}</div>
           <div class="monitor-footer">
             <span class="prompt">&gt;</span>
-            <span class="monitor-placeholder">${state.placeholder}</span>
-            <button class="terminal-chip">${state.lineEnding}</button>
-            <button class="terminal-action" aria-label="Send command">${uiGlyph("send")}</button>
+            <span class="monitor-placeholder">${serialState.placeholder}</span>
+            <div class="monitor-footer-actions">
+              <button class="terminal-chip">${serialState.lineEnding}</button>
+              ${serialState.clearActionLabel ? `<button class="terminal-chip terminal-chip-clear">${uiGlyph("clear")}<span>${serialState.clearActionLabel}</span></button>` : ""}
+              <button class="terminal-action" aria-label="Send command">${uiGlyph("send")}</button>
+            </div>
           </div>
         </section>
-        ${state.hidePrimaryAction ? "" : `<button class="primary-action ${state.primaryDisabled ? "primary-action-disabled" : ""}">${state.primaryAction.toUpperCase()}</button>`}
+        ${serialState.hidePrimaryAction ? "" : `<button class="primary-action ${serialState.primaryDisabled ? "primary-action-disabled" : ""}">${serialState.primaryAction.toUpperCase()}</button>`}
         ${renderNav()}
       </main>
     `;
     return;
   }
   if (screen === "tunnel") {
-    app.innerHTML = renderTunnelScreen(state);
+    app.innerHTML = renderTunnelScreen(normalizeSerialState(state));
     return;
   }
   if (screen === "flash") {
-    app.innerHTML = renderFlashScreen(state);
+    app.innerHTML = renderFlashScreen(normalizeSerialState(state));
     return;
   }
   if (screen === "settings") {

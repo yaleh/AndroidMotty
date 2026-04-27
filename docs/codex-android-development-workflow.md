@@ -53,6 +53,22 @@ $adb='C:\Users\<user>\AppData\Local\Android\Sdk\platform-tools\adb.exe'
 
 Do not mix this with other `adb.exe` copies from download folders or backups. When wireless debugging behaves inconsistently, restart the server with that same SDK `adb.exe`.
 
+## Repository-Local Environment Notes
+
+Keep repository-specific environment notes close to the project, but avoid baking one developer's absolute paths into the shared workflow. The useful reusable rule is:
+
+- if Gradle resolves `java` to a JRE instead of a full JDK, Java compile task creation can fail with a message saying the toolchain does not provide `JAVA_COMPILER`
+- on Windows machines with Android Studio installed, `C:\Program Files\Android\Android Studio\jbr` is often the correct JDK to export as `JAVA_HOME`
+- the checked-out SDK location should be verified from `local.properties` before invoking command-line `adb` or Gradle helpers
+
+A practical recovery sequence is:
+
+```powershell
+$env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
+$env:Path="$env:JAVA_HOME\bin;$env:Path"
+.\gradlew.bat --no-daemon :app:testDebugUnitTest
+```
+
 ## Standard Codex Development Loop
 
 ### 1. Inspect local context first

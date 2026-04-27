@@ -92,6 +92,18 @@ class AppShellTest {
     }
 
     @Test
+    fun `prototype review endpoints stay pinned to preview contract`() {
+        assertEquals(
+            "https://api.motty.local:8443/tunnel/webesp-alpha",
+            prototypeTunnelEndpointLabel()
+        )
+        assertEquals(
+            "https://api.motty.local:8443/project/release/rev-20260424",
+            prototypeFlashEndpointLabel()
+        )
+    }
+
+    @Test
     fun `shell layout uses bounded window contract without top safe drawing inset`() {
         val repoRoot = locateRepoRoot()
         val mainActivitySource = repoRoot.resolve("app/src/main/java/com/example/androidmotty/MainActivity.kt").readText()

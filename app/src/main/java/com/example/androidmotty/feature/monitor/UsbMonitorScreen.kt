@@ -42,23 +42,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.example.androidmotty.app.BaudRateSelector
-import com.example.androidmotty.app.SelectableDeviceCard
+import com.example.androidmotty.app.DeviceSelectorField
 import com.example.androidmotty.app.TaskPrimaryButton
-import com.example.androidmotty.app.formatDeviceDisplayName
-import com.example.androidmotty.app.formatDeviceIdentity
 import com.example.androidmotty.app.resolveSelectedDeviceId
 import com.example.androidmotty.app.ShellLayoutSpec
 import com.example.androidmotty.app.DebugDiagnostics
+import com.example.androidmotty.app.deviceCardStatus
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorLineEnding
 import com.example.androidmotty.usb.MonitorSessionRuntime
@@ -235,6 +235,11 @@ private fun MonitorDevicePanel(
     onSelectDevice: (String) -> Unit,
     onRefresh: () -> Unit
 ) {
+    val status = deviceCardStatus(
+        devices = state.availableDevices,
+        selectedDevice = selectedDevice,
+        explicitMessage = state.errorMessage
+    )
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -259,8 +264,11 @@ private fun MonitorDevicePanel(
                         .size(24.dp)
                         .testTag("monitor_device_icon")
                 )
-                MonitorPanelField(
-                    text = formatDeviceIdentity(selectedDevice),
+                DeviceSelectorField(
+                    devices = state.availableDevices,
+                    selectedDevice = selectedDevice,
+                    onSelectDevice = onSelectDevice,
+                    tag = "monitor_device_selector",
                     modifier = Modifier.weight(1f)
                 )
                 MonitorBaudField(
@@ -276,7 +284,8 @@ private fun MonitorDevicePanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MonitorPermissionStatus(
-                    granted = state.availableDevices.any { it.hasPermission }
+                    granted = status.granted,
+                    message = status.message
                 )
                 IconButton(
                     onClick = onRefresh,
@@ -288,36 +297,15 @@ private fun MonitorDevicePanel(
                     )
                 }
             }
-            state.errorMessage?.takeIf { it.isNotBlank() }?.let { error ->
-                Text(
-                    text = error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-            if (state.availableDevices.isEmpty()) {
-                Text(
-                    text = "No serial target detected.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            } else if (state.availableDevices.size > 1 || !state.availableDevices.first().hasPermission) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    state.availableDevices.forEach { device ->
-                        UsbDeviceCard(
-                            device = device,
-                            selected = selectedDeviceId == device.deviceId,
-                            onSelect = { onSelectDevice(device.deviceId) }
-                        )
-                    }
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun MonitorPermissionStatus(granted: Boolean) {
+private fun MonitorPermissionStatus(
+    granted: Boolean,
+    message: String
+) {
     val accent = if (granted) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -334,47 +322,10 @@ private fun MonitorPermissionStatus(granted: Boolean) {
             modifier = Modifier.size(24.dp)
         )
         Text(
-            text = if (granted) "PERMISSION GRANTED" else "PERMISSION PENDING",
+            text = message,
             color = accent,
-            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp)
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.3.sp)
         )
-    }
-}
-
-@Composable
-private fun MonitorPanelField(
-    text: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Icon(
-                imageVector = Icons.Filled.ArrowDropDown,
-                contentDescription = "Open selector",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .testTag("monitor_selector_chevron")
-                    .size(20.dp)
-            )
-        }
     }
 }
 
@@ -406,6 +357,42 @@ private fun MonitorConsolePanel(
 ) {
     val canClearHistory = state.logs.isNotEmpty() || !state.lastMonitorSendError.isNullOrBlank()
     val outputScrollState = rememberScrollState()
+    var previousOutputSignature by remember {
+        mutableStateOf(
+            MonitorOutputSignature(
+                logCount = state.logs.size,
+                lastLogLine = state.logs.lastOrNull(),
+                lastError = state.lastMonitorSendError
+            )
+        )
+    }
+    var previousScrollValue by remember { mutableStateOf(0) }
+    var previousMaxScrollValue by remember { mutableStateOf(0) }
+
+    LaunchedEffect(outputScrollState.value, outputScrollState.maxValue) {
+        previousScrollValue = outputScrollState.value
+        previousMaxScrollValue = outputScrollState.maxValue
+    }
+
+    LaunchedEffect(state.logs, state.lastMonitorSendError) {
+        val currentOutputSignature = MonitorOutputSignature(
+            logCount = state.logs.size,
+            lastLogLine = state.logs.lastOrNull(),
+            lastError = state.lastMonitorSendError
+        )
+        if (currentOutputSignature != previousOutputSignature) {
+            val shouldAutoScroll = shouldAutoScrollMonitorOutput(
+                previousScrollValue = previousScrollValue,
+                previousMaxScrollValue = previousMaxScrollValue
+            )
+            previousOutputSignature = currentOutputSignature
+            if (shouldAutoScroll) {
+                withFrameNanos { }
+                outputScrollState.scrollTo(outputScrollState.maxValue)
+            }
+        }
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -620,17 +607,31 @@ internal fun nextMonitorLineEnding(current: MonitorLineEnding): MonitorLineEndin
     }
 }
 
-@Composable
-private fun UsbDeviceCard(
-    device: UsbSerialDevice,
-    selected: Boolean,
-    onSelect: () -> Unit
-) {
-    SelectableDeviceCard(
-        title = formatDeviceDisplayName(device),
-        supporting = "VID:PID ${device.vendorId}:${device.productId}  Permission ${device.hasPermission}",
-        selected = selected,
-        actionLabel = if (selected) "Selected for monitor" else "Select for monitor",
-        onClick = onSelect
+private data class MonitorOutputSignature(
+    val logCount: Int,
+    val lastLogLine: String?,
+    val lastError: String?
+)
+
+private const val MonitorConsoleAutoScrollThresholdPx = 32
+
+internal fun shouldAutoScrollMonitorOutput(
+    previousScrollValue: Int,
+    previousMaxScrollValue: Int,
+    thresholdPx: Int = MonitorConsoleAutoScrollThresholdPx
+): Boolean {
+    return isMonitorOutputNearBottom(
+        scrollValue = previousScrollValue,
+        maxScrollValue = previousMaxScrollValue,
+        thresholdPx = thresholdPx
     )
+}
+
+internal fun isMonitorOutputNearBottom(
+    scrollValue: Int,
+    maxScrollValue: Int,
+    thresholdPx: Int = MonitorConsoleAutoScrollThresholdPx
+): Boolean {
+    if (maxScrollValue <= 0) return true
+    return maxScrollValue - scrollValue <= thresholdPx
 }

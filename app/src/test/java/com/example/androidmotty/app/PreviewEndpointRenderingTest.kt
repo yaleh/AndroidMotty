@@ -26,8 +26,8 @@ class PreviewEndpointRenderingTest {
         ).firstOrNull { it.exists() } ?: error("preview/mobile/app.js not found")
         val appJs = appJsFile.readText()
 
-        assertTrue(appJs.contains("renderTunnelScreen(state)"))
-        assertTrue(appJs.contains("renderFlashScreen(state)"))
+        assertTrue(appJs.contains("renderTunnelScreen(normalizeSerialState(state))"))
+        assertTrue(appJs.contains("renderFlashScreen(normalizeSerialState(state))"))
         assertTrue(appJs.contains("renderSettingsScreen(state)"))
         assertTrue(appJs.contains("""<p class="route-title">${'$'}{state.title}</p>"""))
     }

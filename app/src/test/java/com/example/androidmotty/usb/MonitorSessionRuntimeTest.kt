@@ -368,6 +368,41 @@ class MonitorSessionRuntimeTest {
     }
 
     @Test
+    fun `monitor output merges ansi wrapped command echo into one visible line`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Shell Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val connection = FakeSerialConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectMonitor(device, 115200)
+        advanceUntilIdle()
+        connection.enqueueRead("\u001B[0m".encodeToByteArray())
+        connection.enqueueRead("h".encodeToByteArray())
+        connection.enqueueRead("\u001B[0m".encodeToByteArray())
+        connection.enqueueRead("\u001B[0me\u001B[0m\u001B[0ml\u001B[0m\u001B[0mp\u001B[0m\u001B[0m\r\n".encodeToByteArray())
+        advanceUntilIdle()
+
+        assertTrue(runtime.state.logs.contains("help"))
+        assertFalse(runtime.state.logs.contains("h"))
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
     fun `start flash owns session and reports progress`() = runTest {
         val device = UsbSerialDevice(
             deviceId = "usb-1:1",

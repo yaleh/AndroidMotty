@@ -119,7 +119,8 @@ class FlashTaskPageTest {
         composeRule.onNodeWithTag("flash_project_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("flash_progress_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("flash_primary_action").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("PERMISSION GRANTED").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Ready for selected device.").performScrollTo().assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("PERMISSION GRANTED").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText("http://transformer.jx.lrfz.com:8765").assertIsDisplayed()
         composeRule.onNodeWithText("bl616-main_v1.2").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("FLASH READY").fetchSemanticsNodes().isEmpty())
@@ -251,7 +252,8 @@ class FlashTaskPageTest {
             }
         }
 
-        composeRule.onNodeWithText("PERMISSION PENDING").assertIsDisplayed()
+        composeRule.onNodeWithText("Permission required for selected device.").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("PERMISSION PENDING").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("flash_primary_action").performScrollTo().assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithText("START FLASH").assertIsDisplayed()
     }
@@ -739,8 +741,12 @@ class FlashTaskPageTest {
         }
 
         composeRule.onNodeWithText("1234:5678 Dual CDC Port 2").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Dual CDC Port 1").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("flash_device_selector").performClick()
         composeRule.onNodeWithText("Dual CDC Port 1").assertIsDisplayed()
         composeRule.onNodeWithText("Dual CDC Port 2").assertIsDisplayed()
+        composeRule.onNodeWithText("VID:PID 1234:5678   Permission granted   Port 1").assertIsDisplayed()
+        composeRule.onNodeWithText("VID:PID 1234:5678   Permission granted   Port 2").assertIsDisplayed()
     }
 }
 

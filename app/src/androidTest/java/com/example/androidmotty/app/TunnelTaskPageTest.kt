@@ -69,7 +69,8 @@ class TunnelTaskPageTest {
         composeRule.onNodeWithTag("tunnel_primary_action").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithText("http://transformer.jx.lrfz.com:8765").assertIsDisplayed()
         composeRule.onNodeWithText("2000000").assertIsDisplayed()
-        composeRule.onNodeWithText("PERMISSION GRANTED").assertIsDisplayed()
+        composeRule.onNodeWithText("Ready for selected device.").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("PERMISSION GRANTED").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText("WebSocket opened").assertIsDisplayed()
         composeRule.onNodeWithText("timeout").assertIsDisplayed()
         composeRule.onNodeWithText("DISCONNECT").assertIsDisplayed()
@@ -320,8 +321,12 @@ class TunnelTaskPageTest {
         }
 
         composeRule.onNodeWithText("1234:5678 Dual CDC Port 2").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Dual CDC Port 1").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("tunnel_device_selector").performClick()
         composeRule.onNodeWithText("Dual CDC Port 1").assertIsDisplayed()
         composeRule.onNodeWithText("Dual CDC Port 2").assertIsDisplayed()
+        composeRule.onNodeWithText("VID:PID 1234:5678   Permission granted   Port 1").assertIsDisplayed()
+        composeRule.onNodeWithText("VID:PID 1234:5678   Permission granted   Port 2").assertIsDisplayed()
     }
 
     private fun testDevice(hasPermission: Boolean = true): UsbSerialDevice {

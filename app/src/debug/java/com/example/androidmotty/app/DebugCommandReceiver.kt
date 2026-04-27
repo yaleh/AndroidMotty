@@ -20,6 +20,30 @@ class DebugCommandReceiver : BroadcastReceiver() {
                     intent.getStringExtra(DebugLaunchRequest.EXTRA_MONITOR_REVIEW_STATE)?.let {
                         putExtra(DebugLaunchRequest.EXTRA_MONITOR_REVIEW_STATE, it)
                     }
+                    intent.getStringExtra(DebugLaunchRequest.EXTRA_MONITOR_ACTION)?.let {
+                        putExtra(DebugLaunchRequest.EXTRA_MONITOR_ACTION, it)
+                    }
+                    intent.getStringExtra(DebugLaunchRequest.EXTRA_MONITOR_COMMAND)?.let {
+                        putExtra(DebugLaunchRequest.EXTRA_MONITOR_COMMAND, it)
+                    }
+                    intent.getStringExtra(DebugLaunchRequest.EXTRA_MONITOR_LINE_ENDING)?.let {
+                        putExtra(DebugLaunchRequest.EXTRA_MONITOR_LINE_ENDING, it)
+                    }
+                    if (intent.hasExtra(DebugLaunchRequest.EXTRA_MONITOR_PORT_INDEX)) {
+                        putExtra(
+                            DebugLaunchRequest.EXTRA_MONITOR_PORT_INDEX,
+                            intent.getIntExtra(DebugLaunchRequest.EXTRA_MONITOR_PORT_INDEX, 0)
+                        )
+                    }
+                    if (intent.hasExtra(DebugLaunchRequest.EXTRA_MONITOR_BAUD_RATE)) {
+                        putExtra(
+                            DebugLaunchRequest.EXTRA_MONITOR_BAUD_RATE,
+                            intent.getIntExtra(DebugLaunchRequest.EXTRA_MONITOR_BAUD_RATE, 0)
+                        )
+                    }
+                    intent.getStringExtra(DebugLaunchRequest.EXTRA_DEBUG_NONCE)?.let {
+                        putExtra(DebugLaunchRequest.EXTRA_DEBUG_NONCE, it)
+                    }
                 }
                 context.startActivity(launchIntent)
             }

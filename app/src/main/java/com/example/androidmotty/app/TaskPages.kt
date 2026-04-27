@@ -26,6 +26,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -155,8 +157,7 @@ internal fun TunnelTaskPage(
                 connectionState != MonitorConnectionState.Tunneling &&
                 connectionState != MonitorConnectionState.ReconnectingTunnel,
             baudTag = "tunnel_baud_input",
-            permissionGranted = devices.any { it.hasPermission },
-            emptyText = lockedMessage ?: "No serial target detected.",
+            explicitStatusMessage = lockedMessage,
             onSelectDevice = onSelectDevice,
             onRefresh = onRefresh
         )
@@ -378,8 +379,7 @@ internal fun FlashTaskPage(
             baudEditable = owner != SessionOwner.Flash &&
                 connectionState != MonitorConnectionState.Flashing,
             baudTag = "flash_baud_input",
-            permissionGranted = devices.any { it.hasPermission },
-            emptyText = lockedMessage ?: "No serial target detected.",
+            explicitStatusMessage = lockedMessage,
             onSelectDevice = onSelectDevice,
             onRefresh = onRefresh
         )
@@ -429,11 +429,15 @@ private fun CompactDevicePanel(
     onBaudRateDraftChange: (String) -> Unit,
     baudEditable: Boolean,
     baudTag: String,
-    permissionGranted: Boolean,
-    emptyText: String,
+    explicitStatusMessage: String?,
     onSelectDevice: (String) -> Unit,
     onRefresh: () -> Unit
 ) {
+    val status = deviceCardStatus(
+        devices = devices,
+        selectedDevice = selectedDevice,
+        explicitMessage = explicitStatusMessage
+    )
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -456,8 +460,11 @@ private fun CompactDevicePanel(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(24.dp)
                 )
-                CompactPanelField(
-                    text = formatDeviceIdentity(selectedDevice),
+                DeviceSelectorField(
+                    devices = devices,
+                    selectedDevice = selectedDevice,
+                    onSelectDevice = onSelectDevice,
+                    tag = tag.replace("_panel", "_selector"),
                     modifier = Modifier.weight(1f)
                 )
                 CompactBaudField(
@@ -473,7 +480,10 @@ private fun CompactDevicePanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CompactPermissionStatus(granted = permissionGranted)
+                CompactPermissionStatus(
+                    granted = status.granted,
+                    message = status.message
+                )
                 IconButton(onClick = onRefresh) {
                     Icon(
                         imageVector = Icons.Filled.Refresh,
@@ -481,28 +491,57 @@ private fun CompactDevicePanel(
                     )
                 }
             }
-            if (devices.isEmpty()) {
-                Text(
-                    text = emptyText,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            } else if (devices.size > 1 || !devices.all { it.hasPermission }) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    devices.forEach { device ->
-                        SelectableDeviceCard(
-                            title = formatDeviceDisplayName(device),
-                            supporting = "VID:PID ${device.vendorId}:${device.productId}  Permission ${device.hasPermission}",
-                            selected = selectedDeviceId == device.deviceId,
-                            actionLabel = if (selectedDeviceId == device.deviceId) {
-                                "Selected"
-                            } else {
-                                "Select device"
-                            },
-                            onClick = { onSelectDevice(device.deviceId) }
-                        )
-                    }
+        }
+    }
+}
+
+@Composable
+internal fun DeviceSelectorField(
+    devices: List<UsbSerialDevice>,
+    selectedDevice: UsbSerialDevice?,
+    onSelectDevice: (String) -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        CompactPanelField(
+            text = formatDeviceIdentity(selectedDevice),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(tag),
+            onClick = {
+                if (devices.isNotEmpty()) {
+                    expanded = true
                 }
+            }
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.width(320.dp)
+        ) {
+            devices.forEach { device ->
+                DropdownMenuItem(
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = formatDeviceDisplayName(device),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = formatDeviceSupportLine(device),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectDevice(device.deviceId)
+                    }
+                )
             }
         }
     }
@@ -569,7 +608,10 @@ private fun CompactPanelField(
 }
 
 @Composable
-private fun CompactPermissionStatus(granted: Boolean) {
+private fun CompactPermissionStatus(
+    granted: Boolean,
+    message: String
+) {
     val accent = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -582,9 +624,9 @@ private fun CompactPermissionStatus(granted: Boolean) {
             modifier = Modifier.size(24.dp)
         )
         Text(
-            text = if (granted) "PERMISSION GRANTED" else "PERMISSION PENDING",
+            text = message,
             color = accent,
-            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp)
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.3.sp)
         )
     }
 }

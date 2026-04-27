@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.hardware.usb.UsbManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialPort
@@ -42,6 +44,9 @@ class AndroidUsbSerialManager(
 
     override suspend fun requestPermission(device: UsbSerialDevice): Boolean {
         val driver = resolveDriver(device) ?: return false
+        serialDebugLog(
+            "requestPermission start device=${device.deviceId} physical=${device.physicalDeviceId} managerHasPermission=${usbManager.hasPermission(driver.device)}"
+        )
         if (usbManager.hasPermission(driver.device)) return true
 
         return suspendCancellableCoroutine { continuation ->
@@ -52,6 +57,7 @@ class AndroidUsbSerialManager(
             fun finish(result: Boolean) {
                 if (finished) return
                 finished = true
+                serialDebugLog("requestPermission finish result=$result device=${device.deviceId}")
                 runCatching { context.unregisterReceiver(receiver) }
                 handler.removeCallbacksAndMessages(null)
                 if (continuation.isActive) continuation.resume(result)
@@ -106,6 +112,9 @@ class AndroidUsbSerialManager(
             "Failed to open USB device ${device.displayName}"
         }
         val port = resolveUsbSerialPort(driver, device)
+        serialDebugLog(
+            "open device=${device.deviceId} physical=${device.physicalDeviceId} portIndex=${device.portIndex} portCount=${device.portCount} baudRate=$baudRate"
+        )
         port.open(connection)
         port.setParameters(baudRate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
         Mik3ySerialConnection(port)
@@ -177,30 +186,51 @@ private class Mik3ySerialConnection(
     override suspend fun read(): ByteArray? = withContext(Dispatchers.IO) {
         if (closed) return@withContext null
         val buffer = ByteArray(256)
+        val startedAtMs = SystemClock.elapsedRealtime()
         val length = runCatching { port.read(buffer, 250) }.getOrElse { error ->
             if (closed) return@withContext null
+            serialDebugLog("read failed after ${SystemClock.elapsedRealtime() - startedAtMs}ms error=${error.message.orEmpty()}")
             throw error
         }
         when {
             closed -> null
             length < 0 -> null
             length == 0 -> ByteArray(0)
-            else -> buffer.copyOf(length)
+            else -> buffer.copyOf(length).also { payload ->
+                serialPayloadDebugLog(
+                    "read bytes=${payload.size} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} hex=${payload.toHexString()}"
+                )
+            }
         }
     }
 
     override suspend fun write(bytes: ByteArray) = withContext(Dispatchers.IO) {
-        if (!closed) port.write(bytes, 250)
+        if (!closed) {
+            serialPayloadDebugLog("write start bytes=${bytes.size} hex=${bytes.toHexString()}")
+            val startedAtMs = SystemClock.elapsedRealtime()
+            runCatching {
+                port.write(bytes, 250)
+            }.onSuccess {
+                serialPayloadDebugLog("write done bytes=${bytes.size} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs}")
+            }.onFailure { error ->
+                serialDebugLog(
+                    "write failed bytes=${bytes.size} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${error.message.orEmpty()}"
+                )
+                throw error
+            }
+        }
     }
 
     override suspend fun setParameters(baudRate: Int) = withContext(Dispatchers.IO) {
         if (!closed) {
+            serialDebugLog("setParameters baudRate=$baudRate dataBits=8 stopBits=1 parity=none")
             port.setParameters(baudRate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
         }
     }
 
     override suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) = withContext(Dispatchers.IO) {
         if (!closed) {
+            serialDebugLog("setControlLines dtr=$dataTerminalReady rts=$requestToSend")
             port.setDTR(dataTerminalReady)
             port.setRTS(requestToSend)
         }
@@ -211,3 +241,20 @@ private class Mik3ySerialConnection(
         runCatching { port.close() }
     }
 }
+
+internal fun ByteArray.toHexString(): String {
+    return joinToString(separator = " ") { byte -> "%02X".format(byte.toInt() and 0xFF) }
+}
+
+internal fun serialDebugLog(message: String) {
+    runCatching { Log.i(AndroidUsbSerialDebugTag, message) }
+}
+
+internal fun serialPayloadDebugLog(message: String) {
+    if (AndroidUsbSerialDetailedPayloadLogging) {
+        serialDebugLog(message)
+    }
+}
+
+private const val AndroidUsbSerialDebugTag = "AndroidMottySerial"
+private const val AndroidUsbSerialDetailedPayloadLogging = false
