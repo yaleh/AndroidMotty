@@ -30,9 +30,11 @@ data class ProjectSummary(
     val id: String,
     val name: String,
     val chip: String,
+    val family: String? = null,
     val erase: String,
     val baudRate: Int,
     val revision: String? = null,
+    val flashConfig: ProjectFlashConfigSummary? = null,
     val packageInfo: ProjectPackageSummary,
     val isFlashReady: Boolean,
     val firmware: List<ProjectFirmwareSummary>,
@@ -43,6 +45,12 @@ data class ProjectPackageSummary(
     val available: Boolean,
     val filename: String,
     val reason: String
+)
+
+data class ProjectFlashConfigSummary(
+    val flashSize: String? = null,
+    val flashMode: String? = null,
+    val flashFreq: String? = null
 )
 
 data class ProjectFirmwareSummary(

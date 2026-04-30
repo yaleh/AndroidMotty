@@ -13,10 +13,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +64,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.core.content.ContextCompat
+import android.util.Log
 import com.example.androidmotty.data.api.CachedFirmwareArtifactSource
 import com.example.androidmotty.data.api.FileBinaryAssetCache
 import com.example.androidmotty.data.api.FirmwareArtifactDownloader
@@ -69,6 +73,7 @@ import com.example.androidmotty.data.api.HttpMottyApi
 import com.example.androidmotty.data.api.HttpProjectPackageApi
 import com.example.androidmotty.data.api.ProjectPackageDownloader
 import com.example.androidmotty.data.api.ProjectPackageDownloadException
+import com.example.androidmotty.data.api.isSupportedFlashTarget
 import com.example.androidmotty.config.ServiceConfig
 import com.example.androidmotty.config.ServiceConfigStore
 import com.example.androidmotty.feature.monitor.MonitorPrimaryAction
@@ -81,7 +86,9 @@ import com.example.androidmotty.feature.projects.ProjectRepository
 import com.example.androidmotty.feature.projects.ProjectSummary
 import com.example.androidmotty.usb.Bl61xFlashProgrammer
 import com.example.androidmotty.usb.AndroidUsbSerialManager
+import com.example.androidmotty.usb.EspFlashProgrammer
 import com.example.androidmotty.usb.FlashProgress
+import com.example.androidmotty.usb.FamilyAwareFlashProgrammerFactory
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorLineEnding
 import com.example.androidmotty.usb.MonitorSessionRuntime
@@ -163,6 +170,27 @@ object AppShell {
 
     fun packageDownloadCancelledState(): PackageDownloadUiState = PackageDownloadUiState()
 
+    fun createFlashProgrammerFactory() = FamilyAwareFlashProgrammerFactory(
+        bouffaloProgrammer = Bl61xFlashProgrammer(),
+        espressifProgrammer = EspFlashProgrammer()
+    )
+
+    fun flashTargetSummary(
+        chip: String,
+        family: String?,
+        baudRate: Int
+    ): String {
+        return "Chip: $chip    Family: ${family ?: "unknown"}    Baud: $baudRate"
+    }
+
+    fun flashBlockedMessage(project: ProjectSummary): String? {
+        if (project.isFlashReady) return null
+        if (!isSupportedFlashTarget(project.family, project.chip)) {
+            return "Unsupported flash target on this Android build: family=${project.family ?: "unknown"} chip=${project.chip}"
+        }
+        return "Flash blocked: firmware metadata is incomplete for native Android flashing"
+    }
+
     fun tunnelPrimaryActionModel(
         selectedDevice: UsbSerialDevice?,
         selectedBaudRate: Int?,
@@ -215,8 +243,22 @@ object AppShell {
     fun resolveFlashSelection(
         currentSelection: FlashProjectSelection?,
         projects: List<ProjectSummary>,
-        reviewState: ScreenReviewState
+        reviewState: ScreenReviewState,
+        requestedProjectId: String? = null
     ): FlashProjectSelection? {
+        if (!requestedProjectId.isNullOrBlank()) {
+            if (projects.isNotEmpty()) {
+                projects.firstOrNull { it.id == requestedProjectId }?.let { requestedProject ->
+                    return FlashProjectSelection.Remote(requestedProject.id)
+                }
+            }
+            val validCurrentRemote = (currentSelection as? FlashProjectSelection.Remote)
+                ?.takeIf { currentRemote -> projects.any { it.id == currentRemote.projectId } }
+            if (validCurrentRemote != null) {
+                return validCurrentRemote
+            }
+            return currentSelection?.takeIf { it is FlashProjectSelection.Local }
+        }
         if (currentSelection is FlashProjectSelection.Local && reviewState != ScreenReviewState.Prototype) {
             return currentSelection
         }
@@ -290,6 +332,9 @@ fun AppShell(
             api = HttpProjectPackageApi(httpClient)
         )
     }
+    val projectPackageApi = remember {
+        HttpProjectPackageApi(httpClient)
+    }
     val projectPackageDocumentWriter = remember {
         AndroidProjectPackageDocumentWriter(context.contentResolver)
     }
@@ -300,13 +345,16 @@ fun AppShell(
             parser = LocalFlashPackageParser()
         )
     }
+    val localFlashPackageParser = remember { LocalFlashPackageParser() }
     val flashProgrammer = remember { Bl61xFlashProgrammer() }
-    val runtime = remember(usbSerialManager, tunnelClient, firmwareArtifactSource, flashProgrammer) {
+    val flashProgrammerFactory = remember { AppShell.createFlashProgrammerFactory() }
+    val runtime = remember(usbSerialManager, tunnelClient, firmwareArtifactSource, flashProgrammer, flashProgrammerFactory) {
         MonitorSessionRuntime(
             manager = usbSerialManager,
             tunnelClient = tunnelClient,
             firmwareArtifactSource = firmwareArtifactSource,
-            flashProgrammer = flashProgrammer
+            flashProgrammer = flashProgrammer,
+            flashProgrammerFactory = flashProgrammerFactory
         )
     }
     val runtimeState by runtime.stateFlow.collectAsState()
@@ -709,6 +757,13 @@ fun AppShell(
             val showFlashSourcePicker = rememberSaveable { mutableStateOf(false) }
             val localImportGeneration = remember { mutableStateOf(0) }
             val pendingPackageDownload = remember { mutableStateOf<AppShell.PackageDownloadRequest?>(null) }
+            val flashAutostartPending = rememberSaveable(
+                debugLaunchRequest.debugNonce,
+                debugLaunchRequest.flashProjectId,
+                debugLaunchRequest.flashAutostart
+            ) {
+                mutableStateOf(debugLaunchRequest.flashAutostart)
+            }
             val localPackagePicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { pickedUri ->
@@ -770,7 +825,8 @@ fun AppShell(
                 flashSelection.value = AppShell.resolveFlashSelection(
                     currentSelection = flashSelection.value,
                     projects = flashProjectState.projects,
-                    reviewState = debugLaunchRequest.flashReviewState ?: ScreenReviewState.Runtime
+                    reviewState = debugLaunchRequest.flashReviewState ?: ScreenReviewState.Runtime,
+                    requestedProjectId = debugLaunchRequest.flashProjectId
                 )
             }
             val selectedFlashDevice = flashState.availableDevices.firstOrNull {
@@ -792,6 +848,83 @@ fun AppShell(
             val flashReady = (selectedFlashProject != null && selectedFlashProject.isFlashReady) ||
                 selectedLocalPackage is LocalFlashPackageUiState.Ready
             val selectedFlashBaudRate = flashBaudDraft.value.toIntOrNull()?.takeIf { it > 0 }
+            LaunchedEffect(
+                flashAutostartPending.value,
+                selectedFlashProjectId,
+                selectedFlashProject?.isFlashReady,
+                selectedFlashDevice?.deviceId,
+                selectedFlashBaudRate,
+                flashState.owner,
+                flashState.connectionState,
+                flashReady
+            ) {
+                Log.i(
+                    "AndroidMottyDebug",
+                    "flash_autostart_eval pending=${flashAutostartPending.value} requestedProjectId=${debugLaunchRequest.flashProjectId.orEmpty()} selectedProjectId=${selectedFlashProjectId.orEmpty()} selectedDeviceId=${selectedFlashDevice?.deviceId.orEmpty()} flashReady=$flashReady owner=${flashState.owner} connectionState=${flashState.connectionState} projectCount=${flashProjectState.projects.size} deviceCount=${flashState.availableDevices.size}"
+                )
+                if (!flashAutostartPending.value) return@LaunchedEffect
+                if (!debugLaunchRequest.flashAutostart) return@LaunchedEffect
+                val device = selectedFlashDevice ?: return@LaunchedEffect
+                if (flashState.owner != SessionOwner.None) return@LaunchedEffect
+                if (flashState.connectionState != MonitorConnectionState.Idle) return@LaunchedEffect
+                val projectId = debugLaunchRequest.flashProjectId
+                val selectedProject = selectedFlashProject
+                if (selectedProject != null) {
+                    if (!projectId.isNullOrBlank() && selectedProject.id != projectId) {
+                        return@LaunchedEffect
+                    }
+                    val baudRate = selectedFlashBaudRate ?: selectedProject.baudRate
+                    if (!selectedProject.isFlashReady) return@LaunchedEffect
+                    Log.i(
+                        "AndroidMottyDebug",
+                        "flash_autostart_start projectId=${selectedProject.id} deviceId=${device.deviceId} baudRate=$baudRate baseUrl=${currentBaseUrl.value.orEmpty()} mode=project"
+                    )
+                    flashAutostartPending.value = false
+                    scope.launch {
+                        runtime.startFlash(
+                            device = device,
+                            baseUrl = currentBaseUrl.value.orEmpty(),
+                            project = selectedProject,
+                            baudRate = baudRate
+                        )
+                    }
+                    return@LaunchedEffect
+                }
+                if (projectId.isNullOrBlank()) return@LaunchedEffect
+                Log.i(
+                    "AndroidMottyDebug",
+                    "flash_autostart_download_start projectId=$projectId deviceId=${device.deviceId} baseUrl=${currentBaseUrl.value.orEmpty()} mode=package"
+                )
+                flashAutostartPending.value = false
+                scope.launch {
+                    runCatching {
+                        val packageBytes = projectPackageApi.downloadPackage(
+                            baseUrl = currentBaseUrl.value.orEmpty(),
+                            projectId = projectId
+                        )
+                        val flashPackage = localFlashPackageParser.parse(
+                            packageName = "$projectId-firmware.zip",
+                            bytes = packageBytes
+                        )
+                        Log.i(
+                            "AndroidMottyDebug",
+                            "flash_autostart_download_ok projectId=$projectId packageName=${flashPackage.packageName} erase=${flashPackage.erase} baudRate=${flashPackage.baudRate}"
+                        )
+                        runtime.startFlash(
+                            device = device,
+                            assets = flashPackage.assets,
+                            eraseMode = flashPackage.erase,
+                            baudRate = flashPackage.baudRate
+                        )
+                    }.onFailure { error ->
+                        Log.e(
+                            "AndroidMottyDebug",
+                            "flash_autostart_download_failed projectId=$projectId error=${error.message}",
+                            error
+                        )
+                    }
+                }
+            }
             val flashActionModel = AppShell.flashPrimaryActionModel(
                 selectedDevice = selectedFlashDevice,
                 selectedBaudRate = selectedFlashBaudRate,
@@ -945,7 +1078,7 @@ fun AppShell(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FlashSourcePickerSheet(
+internal fun FlashSourcePickerSheet(
     projects: List<ProjectSummary>,
     selection: FlashProjectSelection?,
     onDismiss: () -> Unit,
@@ -955,31 +1088,53 @@ private fun FlashSourcePickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .testTag("flash_source_picker_sheet"),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        FlashSourcePickerContent(
+            projects = projects,
+            selection = selection,
+            onSelectProject = onSelectProject,
+            onSelectLocalPackage = onSelectLocalPackage
+        )
+    }
+}
+
+@Composable
+internal fun FlashSourcePickerContent(
+    projects: List<ProjectSummary>,
+    selection: FlashProjectSelection?,
+    onSelectProject: (ProjectSummary) -> Unit,
+    onSelectLocalPackage: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 560.dp)
+            .padding(horizontal = 20.dp)
+            .testTag("flash_source_picker_project_list"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item("title") {
             Text(
                 text = "Select package source",
                 style = MaterialTheme.typography.titleMedium
             )
-            projects.forEach { project ->
-                SelectableDeviceCard(
-                    title = project.name,
-                    supporting = "Chip ${project.chip}  Artifacts ${project.firmwareCount}",
-                    selected = (selection as? FlashProjectSelection.Remote)?.projectId == project.id,
-                    actionLabel = if ((selection as? FlashProjectSelection.Remote)?.projectId == project.id) {
-                        "Selected"
-                    } else {
-                        "Select project"
-                    },
-                    onClick = { onSelectProject(project) }
-                )
-            }
+        }
+        items(projects, key = { it.id }) { project ->
+            SelectableDeviceCard(
+                title = project.name,
+                supporting = "Chip ${project.chip}  Artifacts ${project.firmwareCount}",
+                selected = (selection as? FlashProjectSelection.Remote)?.projectId == project.id,
+                actionLabel = if ((selection as? FlashProjectSelection.Remote)?.projectId == project.id) {
+                    "Selected"
+                } else {
+                    "Select project"
+                },
+                onClick = { onSelectProject(project) }
+            )
+        }
+        item("divider") {
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+        }
+        item("local-package") {
             SelectableDeviceCard(
                 title = "Local package...",
                 supporting = "Use a standard MOTTY firmware package zip",
@@ -991,6 +1146,8 @@ private fun FlashSourcePickerSheet(
                 },
                 onClick = onSelectLocalPackage
             )
+        }
+        item("bottom-spacer") {
             Spacer(modifier = Modifier.height(12.dp))
         }
     }

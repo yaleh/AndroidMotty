@@ -9,7 +9,6 @@ import android.hardware.usb.UsbManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import androidx.core.content.ContextCompat
 import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialPort
@@ -183,24 +182,24 @@ private class Mik3ySerialConnection(
     @Volatile
     private var closed = false
 
-    override suspend fun read(): ByteArray? = withContext(Dispatchers.IO) {
-        if (closed) return@withContext null
+    override suspend fun read(): SerialReadResult = withContext(Dispatchers.IO) {
+        if (closed) return@withContext SerialReadResult.Closed
         val buffer = ByteArray(256)
         val startedAtMs = SystemClock.elapsedRealtime()
         val length = runCatching { port.read(buffer, 250) }.getOrElse { error ->
-            if (closed) return@withContext null
+            if (closed) return@withContext SerialReadResult.Closed
             serialDebugLog("read failed after ${SystemClock.elapsedRealtime() - startedAtMs}ms error=${error.message.orEmpty()}")
             throw error
         }
         when {
-            closed -> null
-            length < 0 -> null
-            length == 0 -> ByteArray(0)
-            else -> buffer.copyOf(length).also { payload ->
+            closed -> SerialReadResult.Closed
+            length < 0 -> SerialReadResult.Closed
+            length == 0 -> SerialReadResult.Timeout
+            else -> SerialReadResult.Data(buffer.copyOf(length).also { payload ->
                 serialPayloadDebugLog(
                     "read bytes=${payload.size} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} hex=${payload.toHexString()}"
                 )
-            }
+            })
         }
     }
 
@@ -241,20 +240,3 @@ private class Mik3ySerialConnection(
         runCatching { port.close() }
     }
 }
-
-internal fun ByteArray.toHexString(): String {
-    return joinToString(separator = " ") { byte -> "%02X".format(byte.toInt() and 0xFF) }
-}
-
-internal fun serialDebugLog(message: String) {
-    runCatching { Log.i(AndroidUsbSerialDebugTag, message) }
-}
-
-internal fun serialPayloadDebugLog(message: String) {
-    if (AndroidUsbSerialDetailedPayloadLogging) {
-        serialDebugLog(message)
-    }
-}
-
-private const val AndroidUsbSerialDebugTag = "AndroidMottySerial"
-private const val AndroidUsbSerialDetailedPayloadLogging = false

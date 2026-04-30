@@ -7,6 +7,7 @@ data class LocalFlashPackage(
     val packageName: String,
     val projectName: String,
     val chip: String,
+    val family: String? = null,
     val erase: String,
     val baudRate: Int,
     val firmware: List<ProjectFirmwareSummary>,

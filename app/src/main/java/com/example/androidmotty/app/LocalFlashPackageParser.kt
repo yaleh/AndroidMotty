@@ -1,7 +1,9 @@
 package com.example.androidmotty.app
 
 import com.example.androidmotty.data.api.DownloadedFirmwareAssets
+import com.example.androidmotty.data.api.FlashExecutionConfig
 import com.example.androidmotty.data.api.FirmwareSegmentAsset
+import com.example.androidmotty.data.api.inferFlashFamily
 import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,8 +19,6 @@ class LocalFlashPackageParser(
     fun parse(packageName: String, bytes: ByteArray): LocalFlashPackage {
         val entries = readZipEntries(bytes)
         val firmwareJsonBytes = entries["firmware.json"] ?: throw LocalFlashPackageException("Missing firmware.json")
-        val flashPara = entries["flash_para.bin"]?.takeIf { it.isNotEmpty() }
-            ?: throw LocalFlashPackageException("Missing flash_para.bin")
         val firmwareJson = runCatching {
             JSONObject(firmwareJsonBytes.decodeToString())
         }.getOrElse {
@@ -28,6 +28,15 @@ class LocalFlashPackageParser(
         val chip = firmwareJson.optString("chip").trim().ifBlank {
             throw LocalFlashPackageException("Missing chip in firmware.json")
         }.also { validateChip(it) }
+        val family = firmwareJson.optString("family").trim().ifBlank {
+            inferFlashFamily(chip)
+        } ?: throw LocalFlashPackageException("Unsupported chip: $chip")
+        val flashPara = if (family == "bouffalo") {
+            entries["flash_para.bin"]?.takeIf { it.isNotEmpty() }
+                ?: throw LocalFlashPackageException("Missing flash_para.bin")
+        } else {
+            null
+        }
         val projectName = firmwareJson.optString("name").trim().ifBlank {
             packageName.substringBeforeLast('.')
         }
@@ -82,18 +91,29 @@ class LocalFlashPackageParser(
             )
         }
 
+        val flashConfig = FlashExecutionConfig(
+            flashSize = firmwareJson.optString("flash_size").trim().ifBlank { null },
+            flashMode = firmwareJson.optString("flash_mode").trim().ifBlank { null },
+            flashFreq = firmwareJson.optString("flash_freq").trim().ifBlank { null }
+        ).takeIf {
+            it.flashSize != null || it.flashMode != null || it.flashFreq != null
+        }
+
         return LocalFlashPackage(
             packageName = packageName,
             projectName = projectName,
             chip = chip,
+            family = family,
             erase = erase,
             baudRate = baudRate,
             firmware = firmware,
             assets = DownloadedFirmwareAssets(
                 projectId = projectName,
                 chip = chip,
+                family = family,
                 segments = segments,
-                flashPara = flashPara
+                flashPara = flashPara,
+                flashConfig = flashConfig
             )
         )
     }
@@ -141,7 +161,7 @@ class LocalFlashPackageParser(
     }
 
     private fun validateChip(chip: String) {
-        if (chip != "bl616" && chip != "bl618") {
+        if (chip != "bl616" && chip != "bl618" && chip != "esp32" && chip != "esp8266") {
             throw LocalFlashPackageException("Unsupported chip: $chip")
         }
     }

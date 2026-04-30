@@ -24,9 +24,11 @@ class FirmwareArtifactDownloaderTest {
             id = "webesp",
             name = "webesp",
             chip = "bl616",
+            family = "bouffalo",
             erase = "segment",
             baudRate = 2_000_000,
             revision = "rev-a",
+            flashConfig = null,
             packageInfo = ProjectPackageDto(
                 available = true,
                 filename = "webesp-firmware.zip",
@@ -49,6 +51,7 @@ class FirmwareArtifactDownloaderTest {
             fetcher.requests
         )
         assertEquals(2, assets.segments.size)
+        assertEquals("bouffalo", assets.family)
         assertEquals(0x000000, assets.segments[0].addr)
         assertEquals(0x010000, assets.segments[1].addr)
         assertArrayEquals(byteArrayOf(0x05, 0x06), assets.flashPara)
@@ -83,9 +86,11 @@ class FirmwareArtifactDownloaderTest {
                 id = "webesp",
                 name = "webesp",
                 chip = "bl616",
+                family = "bouffalo",
                 erase = "segment",
                 baudRate = 2_000_000,
                 revision = "rev-a",
+                flashConfig = null,
                 packageInfo = ProjectPackageDto(
                     available = true,
                     filename = "webesp-firmware.zip",
@@ -121,9 +126,11 @@ class FirmwareArtifactDownloaderTest {
             id = "webesp",
             name = "webesp",
             chip = "bl616",
+            family = "bouffalo",
             erase = "segment",
             baudRate = 2_000_000,
             revision = "rev-a",
+            flashConfig = null,
             packageInfo = ProjectPackageDto(
                 available = true,
                 filename = "webesp-firmware.zip",
@@ -154,9 +161,11 @@ class FirmwareArtifactDownloaderTest {
             id = "webesp",
             name = "webesp",
             chip = "bl616",
+            family = "bouffalo",
             erase = "segment",
             baudRate = 2_000_000,
             revision = "rev-a",
+            flashConfig = null,
             packageInfo = ProjectPackageDto(
                 available = true,
                 filename = "webesp-firmware.zip",
@@ -187,9 +196,11 @@ class FirmwareArtifactDownloaderTest {
             id = "webesp",
             name = "webesp",
             chip = "bl616",
+            family = "bouffalo",
             erase = "segment",
             baudRate = 2_000_000,
             revision = "rev-a",
+            flashConfig = null,
             packageInfo = ProjectPackageDto(available = true, filename = "webesp-firmware.zip", reason = ""),
             firmware = listOf(FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000", sha256 = "app-sha"))
         )
@@ -232,9 +243,11 @@ class FirmwareArtifactDownloaderTest {
                 id = "webesp",
                 name = "webesp",
                 chip = "bl616",
+                family = "bouffalo",
                 erase = "segment",
                 baudRate = 2_000_000,
                 revision = "rev-a",
+                flashConfig = null,
                 packageInfo = ProjectPackageDto(available = true, filename = "webesp-firmware.zip", reason = ""),
                 firmware = listOf(FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000", sha256 = "new-sha"))
             )
@@ -267,9 +280,11 @@ class FirmwareArtifactDownloaderTest {
                 id = "webesp",
                 name = "webesp",
                 chip = "bl616",
+                family = "bouffalo",
                 erase = "segment",
                 baudRate = 2_000_000,
                 revision = "rev-a",
+                flashConfig = null,
                 packageInfo = ProjectPackageDto(available = true, filename = "webesp-firmware.zip", reason = ""),
                 firmware = listOf(FirmwareDto(name = "Application", file = "app.bin", addr = "0x010000"))
             )
@@ -295,6 +310,54 @@ class FirmwareArtifactDownloaderTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `download skips flash para for esp projects and preserves flash config`() = runTest {
+        val fetcher = FakeBinaryAssetFetcher(
+            mapOf(
+                "http://192.168.3.246:8765/firmware/esp-demo/bootloader.bin" to byteArrayOf(0x01, 0x02),
+                "http://192.168.3.246:8765/firmware/esp-demo/app.bin" to byteArrayOf(0x03, 0x04)
+            )
+        )
+        val downloader = FirmwareArtifactDownloader(fetcher, InMemoryBinaryAssetCache())
+
+        val assets = downloader.download(
+            "http://192.168.3.246:8765",
+            ProjectDto(
+                id = "esp-demo",
+                name = "esp-demo",
+                chip = "esp32",
+                family = "espressif",
+                erase = "segment",
+                baudRate = 115_200,
+                revision = "rev-esp",
+                flashConfig = FlashConfigDto(
+                    flashSize = "4MB",
+                    flashMode = "dio",
+                    flashFreq = "40m"
+                ),
+                packageInfo = ProjectPackageDto(available = true, filename = "esp-demo-firmware.zip", reason = ""),
+                firmware = listOf(
+                    FirmwareDto(name = "Bootloader", file = "bootloader.bin", addr = "0x1000"),
+                    FirmwareDto(name = "Application", file = "app.bin", addr = "0x10000")
+                )
+            )
+        )
+
+        assertEquals(
+            listOf(
+                "http://192.168.3.246:8765/firmware/esp-demo/bootloader.bin",
+                "http://192.168.3.246:8765/firmware/esp-demo/app.bin"
+            ),
+            fetcher.requests
+        )
+        assertEquals("espressif", assets.family)
+        assertEquals(null, assets.flashPara)
+        assertEquals("4MB", assets.flashConfig?.flashSize)
+        assertEquals("dio", assets.flashConfig?.flashMode)
+        assertEquals("40m", assets.flashConfig?.flashFreq)
+        assertTrue(fetcher.requests.none { it.contains("/sdk/flash_para/") })
     }
 }
 

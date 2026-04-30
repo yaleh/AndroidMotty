@@ -85,7 +85,7 @@ class Bl61xFlashProgrammerTest {
 }
 
 private class ScriptedFlashSerialConnection : SerialConnection {
-    private val reads = Channel<ByteArray?>(Channel.UNLIMITED)
+    private val reads = Channel<SerialReadResult>(Channel.UNLIMITED)
 
     val frames = mutableListOf<List<Byte>>()
     val parameterUpdates = mutableListOf<Int>()
@@ -93,14 +93,14 @@ private class ScriptedFlashSerialConnection : SerialConnection {
     var closed = false
         private set
 
-    override suspend fun read(): ByteArray? = reads.receiveCatching().getOrNull()
+    override suspend fun read(): SerialReadResult = reads.receiveCatching().getOrNull() ?: SerialReadResult.Closed
 
     override suspend fun write(bytes: ByteArray) {
         frames += bytes.toList()
         when {
-            bytes.all { it == 0x55.toByte() } -> reads.trySend(byteArrayOf(0x4F, 0x4B))
+            bytes.all { it == 0x55.toByte() } -> reads.trySend(SerialReadResult.Data(byteArrayOf(0x4F, 0x4B)))
             bytes.first() == 0x10.toByte() -> reads.trySend(
-                response(
+                SerialReadResult.Data(response(
                     byteArrayOf(
                         0x00,
                         0x00,
@@ -120,9 +120,9 @@ private class ScriptedFlashSerialConnection : SerialConnection {
                         0x34,
                         0x56
                     )
-                )
+                ))
             )
-            bytes.first() in listOf(0x23, 0x22, 0x3B, 0x30, 0x31).map(Int::toByte) -> reads.trySend(byteArrayOf(0x4F, 0x4B))
+            bytes.first() in listOf(0x23, 0x22, 0x3B, 0x30, 0x31).map(Int::toByte) -> reads.trySend(SerialReadResult.Data(byteArrayOf(0x4F, 0x4B)))
             bytes.first() == 0x21.toByte() -> Unit
             else -> error("Unexpected command 0x${bytes.first().toUByte().toString(16)}")
         }

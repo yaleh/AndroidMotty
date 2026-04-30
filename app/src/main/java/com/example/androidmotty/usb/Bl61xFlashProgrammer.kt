@@ -215,13 +215,17 @@ class Bl61xFlashProgrammer(
                 }
                 while (buffer.size < size) {
                     ensureNotAborted()
-                    val next = connection.read() ?: throw FlashException(FlashErrorCode.PortError, "serial port closed")
-                    if (next.isEmpty()) continue
-                    next.forEach { byte ->
-                        if (buffer.size < size) {
-                            buffer += byte
-                        } else {
-                            leftover += byte
+                    when (val result = connection.read()) {
+                        SerialReadResult.Closed -> throw FlashException(FlashErrorCode.PortError, "serial port closed")
+                        SerialReadResult.Timeout -> continue
+                        is SerialReadResult.Data -> {
+                            result.bytes.forEach { byte ->
+                                if (buffer.size < size) {
+                                    buffer += byte
+                                } else {
+                                    leftover += byte
+                                }
+                            }
                         }
                     }
                 }

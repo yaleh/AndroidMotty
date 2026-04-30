@@ -46,6 +46,34 @@ class AppShellFlashSelectionTest {
     }
 
     @Test
+    fun `resolveFlashSelection honors requested project id over previous remote selection`() {
+        val projects = listOf(testProject(id = "webesp"), testProject(id = "demo"))
+
+        val selected = AppShell.resolveFlashSelection(
+            currentSelection = FlashProjectSelection.Remote("demo"),
+            projects = projects,
+            reviewState = ScreenReviewState.Runtime,
+            requestedProjectId = "webesp"
+        )
+
+        assertEquals(FlashProjectSelection.Remote("webesp"), selected)
+    }
+
+    @Test
+    fun `resolveFlashSelection waits for requested project id rather than falling back`() {
+        val projects = listOf(testProject(id = "webesp"), testProject(id = "demo"))
+
+        val selected = AppShell.resolveFlashSelection(
+            currentSelection = null,
+            projects = projects,
+            reviewState = ScreenReviewState.Runtime,
+            requestedProjectId = "missing"
+        )
+
+        assertEquals(null, selected)
+    }
+
+    @Test
     fun `resolveFlashSelection returns null when no projects exist and there is no local selection`() {
         val selected = AppShell.resolveFlashSelection(
             currentSelection = FlashProjectSelection.Remote("webesp"),

@@ -790,7 +790,13 @@ private fun FlashProjectPanel(
                     )
                     StatusLine(text = "Local package: ${flashPackage.packageName}")
                     StatusLine(text = "Project: ${flashPackage.projectName}")
-                    StatusLine(text = "Chip: ${flashPackage.chip}    Baud: ${flashPackage.baudRate}")
+                    StatusLine(
+                        text = AppShell.flashTargetSummary(
+                            chip = flashPackage.chip,
+                            family = flashPackage.family ?: flashPackage.assets.family,
+                            baudRate = flashPackage.baudRate
+                        )
+                    )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         flashPackage.firmware.forEach { artifact ->
@@ -821,9 +827,9 @@ private fun FlashProjectPanel(
                     }
                 }
                 else -> {
-                    if (!selectedProject.isFlashReady) {
+                    AppShell.flashBlockedMessage(selectedProject)?.let { blockedMessage ->
                         Text(
-                            "Flash blocked",
+                            blockedMessage,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp)
                         )
@@ -840,6 +846,13 @@ private fun FlashProjectPanel(
                     )
                     StatusLine(
                         text = "Package: ${selectedProject.packageInfo.filename}",
+                    )
+                    StatusLine(
+                        text = AppShell.flashTargetSummary(
+                            chip = selectedProject.chip,
+                            family = selectedProject.family,
+                            baudRate = selectedProject.baudRate
+                        )
                     )
                     selectedProject.revision?.takeIf { it.isNotBlank() }?.let { revision ->
                         StatusLine(text = "Revision: $revision")

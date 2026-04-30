@@ -70,4 +70,48 @@ class MottyApiParserTest {
         assertEquals(null, project.firmware.single().modifiedAt)
         assertEquals(null, project.firmware.single().sha256)
     }
+
+    @Test
+    fun `parse esp project with family and flash config`() {
+        val response = """
+            [
+              {
+                "id": "esp-demo",
+                "name": "esp-demo",
+                "chip": "esp32",
+                "family": "espressif",
+                "erase": "segment",
+                "baud_rate": 115200,
+                "flash_size": "4MB",
+                "flash_mode": "dio",
+                "flash_freq": "40m",
+                "package": {
+                  "available": true,
+                  "filename": "esp-demo-firmware.zip",
+                  "reason": ""
+                },
+                "firmware": [
+                  {
+                    "name": "Bootloader",
+                    "file": "bootloader.bin",
+                    "addr": "0x1000"
+                  },
+                  {
+                    "name": "Application",
+                    "file": "app.bin",
+                    "addr": "0x10000"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val project = MottyApiParser.parseProjects(response).single()
+
+        assertEquals("esp32", project.chip)
+        assertEquals("espressif", project.family)
+        assertEquals("4MB", project.flashConfig?.flashSize)
+        assertEquals("dio", project.flashConfig?.flashMode)
+        assertEquals("40m", project.flashConfig?.flashFreq)
+    }
 }

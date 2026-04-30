@@ -52,6 +52,29 @@ interface FlashProgrammer {
     fun abort()
 }
 
+interface FlashProgrammerFactory {
+    fun create(family: String?, chip: String): FlashProgrammer
+}
+
 interface FirmwareArtifactSource {
     suspend fun download(baseUrl: String, project: ProjectSummary): DownloadedFirmwareAssets
+}
+
+class FixedFlashProgrammerFactory(
+    private val programmer: FlashProgrammer
+) : FlashProgrammerFactory {
+    override fun create(family: String?, chip: String): FlashProgrammer = programmer
+}
+
+class FamilyAwareFlashProgrammerFactory(
+    private val bouffaloProgrammer: FlashProgrammer,
+    private val espressifProgrammer: FlashProgrammer
+) : FlashProgrammerFactory {
+    override fun create(family: String?, chip: String): FlashProgrammer {
+        return when {
+            family == "bouffalo" && (chip == "bl616" || chip == "bl618") -> bouffaloProgrammer
+            family == "espressif" && (chip == "esp32" || chip == "esp8266") -> espressifProgrammer
+            else -> error("Unsupported flash target: family=$family chip=$chip")
+        }
+    }
 }

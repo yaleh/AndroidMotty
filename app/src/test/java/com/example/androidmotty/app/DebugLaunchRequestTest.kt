@@ -46,6 +46,27 @@ class DebugLaunchRequestTest {
     }
 
     @Test
+    fun `parse accepts flash project id and autostart only on flash route`() {
+        val flashRequest = DebugLaunchRequest.parse(
+            rawRoute = "flash",
+            rawBaseUrl = null,
+            rawFlashProjectId = "webesp-esp8266-generic",
+            rawFlashAutostart = true
+        )
+        val tunnelRequest = DebugLaunchRequest.parse(
+            rawRoute = "tunnel",
+            rawBaseUrl = null,
+            rawFlashProjectId = "webesp-esp8266-generic",
+            rawFlashAutostart = true
+        )
+
+        assertEquals("webesp-esp8266-generic", flashRequest.flashProjectId)
+        assertTrue(flashRequest.flashAutostart)
+        assertNull(tunnelRequest.flashProjectId)
+        assertTrue(!tunnelRequest.flashAutostart)
+    }
+
+    @Test
     fun `parse accepts prototype monitor review state only for monitor route`() {
         val monitorRequest = DebugLaunchRequest.parse(
             rawRoute = "monitor",

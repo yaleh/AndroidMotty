@@ -63,6 +63,7 @@ import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorLineEnding
 import com.example.androidmotty.usb.MonitorSessionRuntime
 import com.example.androidmotty.usb.MonitorSessionState
+import com.example.androidmotty.usb.SerialDiagnostics
 import com.example.androidmotty.usb.SessionOwner
 import com.example.androidmotty.usb.UsbSerialDevice
 import kotlinx.coroutines.launch
@@ -294,6 +295,24 @@ private fun MonitorDevicePanel(
                     Icon(
                         imageVector = Icons.Filled.Refresh,
                         contentDescription = "Refresh devices"
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("monitor_serial_diagnostics"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                monitorSerialStatusLines(
+                    connectionState = state.connectionState,
+                    diagnostics = state.serialDiagnostics
+                ).forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace
                     )
                 }
             }
@@ -596,6 +615,29 @@ private fun monitorConsolePlaceholder(state: MonitorSessionState): List<String> 
         "Monitor ${state.connectionState.name.lowercase()}.",
         "Session owner: ${state.owner.name.lowercase()}.",
         "Waiting for serial output..."
+    )
+}
+
+private fun monitorSerialStatusLines(
+    connectionState: MonitorConnectionState,
+    diagnostics: SerialDiagnostics
+): List<String> {
+    val sessionLabel = diagnostics.sessionId?.toString() ?: "-"
+    val portLabel = when {
+        diagnostics.physicalDeviceId != null && diagnostics.portIndex != null ->
+            "${diagnostics.physicalDeviceId}:${diagnostics.portIndex}"
+        diagnostics.deviceId != null -> diagnostics.deviceId
+        else -> "-"
+    }
+    val reconnectLabel = if (connectionState == MonitorConnectionState.ReconnectingTunnel) {
+        "reconnecting"
+    } else {
+        "steady"
+    }
+    val readerLabel = if (diagnostics.readerActive) "active" else "idle"
+    return listOf(
+        "Session $sessionLabel | Port $portLabel | $reconnectLabel",
+        "Reader $readerLabel | ${diagnostics.lastEvent ?: "No serial event"}"
     )
 }
 

@@ -503,7 +503,7 @@ class FlashTaskPageTest {
         composeRule.onNodeWithText("Local: webesp-firmware.zip").assertIsDisplayed()
         composeRule.onNodeWithText("Local package: webesp-firmware.zip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Project: webesp").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Chip: bl616    Baud: 2000000").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Chip: bl616    Family: unknown    Baud: 2000000").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Application").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("webesp_bl616.bin").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("flash_primary_action").performScrollTo().assertIsEnabled()

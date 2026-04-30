@@ -4,9 +4,11 @@ data class ProjectDto(
     val id: String,
     val name: String,
     val chip: String,
+    val family: String? = null,
     val erase: String,
     val baudRate: Int,
     val revision: String? = null,
+    val flashConfig: FlashConfigDto? = null,
     val packageInfo: ProjectPackageDto,
     val firmware: List<FirmwareDto>
 )

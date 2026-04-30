@@ -18,8 +18,10 @@ data class FirmwareSegmentAsset(
 data class DownloadedFirmwareAssets(
     val projectId: String,
     val chip: String,
+    val family: String? = null,
     val segments: List<FirmwareSegmentAsset>,
-    val flashPara: ByteArray
+    val flashPara: ByteArray? = null,
+    val flashConfig: FlashExecutionConfig? = null
 )
 
 interface BinaryAssetFetcher {
@@ -39,6 +41,7 @@ class FirmwareArtifactDownloader(
     suspend fun download(baseUrl: String, project: ProjectDto): DownloadedFirmwareAssets {
         val normalizedBaseUrl = baseUrl.trimEnd('/')
         val serverToken = serverCacheToken(normalizedBaseUrl)
+        val family = project.family ?: inferFlashFamily(project.chip)
         val segments = project.firmware.map { firmware ->
             val cacheKey = firmwareCacheKey(serverToken, project, firmware)
             val assetPath = "firmware/${project.id}/${firmware.file}"
@@ -55,17 +58,29 @@ class FirmwareArtifactDownloader(
             )
         }
 
-        val flashParaCacheKey = flashParaCacheKey(serverToken, project.chip)
-        val flashParaPath = "sdk/flash_para/${project.chip}"
-        val flashPara = cache.read(flashParaCacheKey) ?: fetcher.fetch("$normalizedBaseUrl/$flashParaPath").also {
-            cache.write(flashParaCacheKey, it)
+        val flashPara = if (family == "bouffalo") {
+            val flashParaCacheKey = flashParaCacheKey(serverToken, project.chip)
+            val flashParaPath = "sdk/flash_para/${project.chip}"
+            cache.read(flashParaCacheKey) ?: fetcher.fetch("$normalizedBaseUrl/$flashParaPath").also {
+                cache.write(flashParaCacheKey, it)
+            }
+        } else {
+            null
         }
 
         return DownloadedFirmwareAssets(
             projectId = project.id,
             chip = project.chip,
+            family = family,
             segments = segments,
-            flashPara = flashPara
+            flashPara = flashPara,
+            flashConfig = project.flashConfig?.let { config ->
+                FlashExecutionConfig(
+                    flashSize = config.flashSize,
+                    flashMode = config.flashMode,
+                    flashFreq = config.flashFreq
+                )
+            }
         )
     }
 }
@@ -96,9 +111,17 @@ class CachedFirmwareArtifactSource(
             id = project.id,
             name = project.name,
             chip = project.chip,
+            family = project.family,
             erase = project.erase,
             baudRate = project.baudRate,
             revision = project.revision,
+            flashConfig = project.flashConfig?.let { config ->
+                FlashConfigDto(
+                    flashSize = config.flashSize,
+                    flashMode = config.flashMode,
+                    flashFreq = config.flashFreq
+                )
+            },
             packageInfo = ProjectPackageDto(
                 available = project.packageInfo.available,
                 filename = project.packageInfo.filename,

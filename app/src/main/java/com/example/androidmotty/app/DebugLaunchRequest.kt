@@ -21,6 +21,8 @@ data class DebugLaunchRequest(
     val monitorReviewState: MonitorReviewState? = null,
     val tunnelReviewState: ScreenReviewState? = null,
     val flashReviewState: ScreenReviewState? = null,
+    val flashProjectId: String? = null,
+    val flashAutostart: Boolean = false,
     val monitorAction: String? = null,
     val monitorCommand: String? = null,
     val monitorLineEnding: String? = null,
@@ -40,6 +42,8 @@ data class DebugLaunchRequest(
         const val EXTRA_MONITOR_REVIEW_STATE = "debug_monitor_review_state"
         const val EXTRA_TUNNEL_REVIEW_STATE = "debug_tunnel_review_state"
         const val EXTRA_FLASH_REVIEW_STATE = "debug_flash_review_state"
+        const val EXTRA_FLASH_PROJECT_ID = "debug_flash_project_id"
+        const val EXTRA_FLASH_AUTOSTART = "debug_flash_autostart"
         const val EXTRA_MONITOR_ACTION = "debug_monitor_action"
         const val EXTRA_MONITOR_COMMAND = "debug_monitor_command"
         const val EXTRA_MONITOR_LINE_ENDING = "debug_monitor_line_ending"
@@ -51,6 +55,8 @@ data class DebugLaunchRequest(
         private const val QUERY_MONITOR_REVIEW_STATE = "monitorReviewState"
         private const val QUERY_TUNNEL_REVIEW_STATE = "tunnelReviewState"
         private const val QUERY_FLASH_REVIEW_STATE = "flashReviewState"
+        private const val QUERY_FLASH_PROJECT_ID = "flashProjectId"
+        private const val QUERY_FLASH_AUTOSTART = "flashAutostart"
 
         fun fromIntent(intent: Intent?): DebugLaunchRequest {
             val rawRoute = intent?.getStringExtra(EXTRA_ROUTE)
@@ -63,12 +69,18 @@ data class DebugLaunchRequest(
                 ?: intent?.data?.getQueryParameter(QUERY_TUNNEL_REVIEW_STATE)
             val rawFlashReviewState = intent?.getStringExtra(EXTRA_FLASH_REVIEW_STATE)
                 ?: intent?.data?.getQueryParameter(QUERY_FLASH_REVIEW_STATE)
+            val rawFlashProjectId = intent?.getStringExtra(EXTRA_FLASH_PROJECT_ID)
+                ?: intent?.data?.getQueryParameter(QUERY_FLASH_PROJECT_ID)
+            val rawFlashAutostart = intent?.readOptionalBooleanExtra(EXTRA_FLASH_AUTOSTART)
+                ?: intent?.data?.getQueryParameter(QUERY_FLASH_AUTOSTART)?.toBooleanStrictOrNull()
             val request = parse(
                 rawRoute = rawRoute,
                 rawBaseUrl = rawBaseUrl,
                 rawMonitorReviewState = rawMonitorReviewState,
                 rawTunnelReviewState = rawTunnelReviewState,
                 rawFlashReviewState = rawFlashReviewState,
+                rawFlashProjectId = rawFlashProjectId,
+                rawFlashAutostart = rawFlashAutostart,
                 rawMonitorAction = intent?.getStringExtra(EXTRA_MONITOR_ACTION),
                 rawMonitorCommand = intent?.getStringExtra(EXTRA_MONITOR_COMMAND),
                 rawMonitorLineEnding = intent?.getStringExtra(EXTRA_MONITOR_LINE_ENDING),
@@ -79,7 +91,7 @@ data class DebugLaunchRequest(
             runCatching {
                 Log.i(
                     "AndroidMottyDebug",
-                    "debug_launch data=${intent?.dataString.orEmpty()} rawRoute=${rawRoute.orEmpty()} rawBaseUrl=${rawBaseUrl.orEmpty()} rawMonitorReviewState=${rawMonitorReviewState.orEmpty()} rawTunnelReviewState=${rawTunnelReviewState.orEmpty()} rawFlashReviewState=${rawFlashReviewState.orEmpty()} route=${request.route.orEmpty()} baseUrlOverride=${request.baseUrlOverride.orEmpty()} monitorReviewState=${request.monitorReviewState?.name.orEmpty()} tunnelReviewState=${request.tunnelReviewState?.name.orEmpty()} flashReviewState=${request.flashReviewState?.name.orEmpty()} monitorAction=${request.monitorAction.orEmpty()} monitorCommandBytes=${request.monitorCommand?.encodeToByteArray()?.size ?: 0} monitorLineEnding=${request.monitorLineEnding.orEmpty()} monitorPortIndex=${request.monitorPortIndex ?: -1} monitorBaudRate=${request.monitorBaudRate ?: -1} debugNonce=${request.debugNonce.orEmpty()}"
+                    "debug_launch data=${intent?.dataString.orEmpty()} rawRoute=${rawRoute.orEmpty()} rawBaseUrl=${rawBaseUrl.orEmpty()} rawMonitorReviewState=${rawMonitorReviewState.orEmpty()} rawTunnelReviewState=${rawTunnelReviewState.orEmpty()} rawFlashReviewState=${rawFlashReviewState.orEmpty()} rawFlashProjectId=${rawFlashProjectId.orEmpty()} rawFlashAutostart=${rawFlashAutostart ?: false} route=${request.route.orEmpty()} baseUrlOverride=${request.baseUrlOverride.orEmpty()} monitorReviewState=${request.monitorReviewState?.name.orEmpty()} tunnelReviewState=${request.tunnelReviewState?.name.orEmpty()} flashReviewState=${request.flashReviewState?.name.orEmpty()} flashProjectId=${request.flashProjectId.orEmpty()} flashAutostart=${request.flashAutostart} monitorAction=${request.monitorAction.orEmpty()} monitorCommandBytes=${request.monitorCommand?.encodeToByteArray()?.size ?: 0} monitorLineEnding=${request.monitorLineEnding.orEmpty()} monitorPortIndex=${request.monitorPortIndex ?: -1} monitorBaudRate=${request.monitorBaudRate ?: -1} debugNonce=${request.debugNonce.orEmpty()}"
                 )
             }
             return request
@@ -91,6 +103,8 @@ data class DebugLaunchRequest(
             rawMonitorReviewState: String? = null,
             rawTunnelReviewState: String? = null,
             rawFlashReviewState: String? = null,
+            rawFlashProjectId: String? = null,
+            rawFlashAutostart: Boolean? = null,
             rawMonitorAction: String? = null,
             rawMonitorCommand: String? = null,
             rawMonitorLineEnding: String? = null,
@@ -126,6 +140,8 @@ data class DebugLaunchRequest(
                 monitorReviewState = monitorReviewState,
                 tunnelReviewState = tunnelReviewState,
                 flashReviewState = flashReviewState,
+                flashProjectId = rawFlashProjectId?.takeIf { route == AppDestination.Flash.route },
+                flashAutostart = rawFlashAutostart == true && route == AppDestination.Flash.route,
                 monitorAction = rawMonitorAction?.lowercase()?.takeIf { it == "connect" || it == "send" },
                 monitorCommand = rawMonitorCommand,
                 monitorLineEnding = rawMonitorLineEnding,
@@ -137,6 +153,10 @@ data class DebugLaunchRequest(
 
         private fun Intent.readOptionalIntExtra(name: String): Int? {
             return if (hasExtra(name)) getIntExtra(name, 0) else null
+        }
+
+        private fun Intent.readOptionalBooleanExtra(name: String): Boolean? {
+            return if (hasExtra(name)) getBooleanExtra(name, false) else null
         }
 
         private fun parseScreenReviewState(rawValue: String?): ScreenReviewState {

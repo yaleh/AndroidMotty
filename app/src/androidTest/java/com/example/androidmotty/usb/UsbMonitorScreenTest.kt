@@ -25,6 +25,7 @@ import com.example.androidmotty.app.assertContainsColor
 import com.example.androidmotty.feature.monitor.UsbMonitorScreen
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorSessionState
+import com.example.androidmotty.usb.SerialDiagnostics
 import com.example.androidmotty.usb.SessionOwner
 import org.junit.Rule
 import org.junit.Assert.assertEquals
@@ -116,6 +117,38 @@ class UsbMonitorScreenTest {
         assertTrue(composeRule.onAllNodesWithText("Owner: None").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("boot ok").fetchSemanticsNodes().isNotEmpty())
         assertTrue(composeRule.onAllNodesWithText("rx 0x41").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun exposesCompactSerialDiagnosticsForLiveSessionDebugging() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                UsbMonitorScreen(
+                    state = MonitorSessionState(
+                        connectionState = MonitorConnectionState.ReconnectingTunnel,
+                        owner = SessionOwner.Tunnel,
+                        serialDiagnostics = SerialDiagnostics(
+                            sessionId = 7,
+                            physicalDeviceId = "2002",
+                            portIndex = 0,
+                            lastEvent = "monitor_reader_read",
+                            readerActive = true
+                        )
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onConnect = { _ -> },
+                    onDisconnect = {},
+                    onSendMonitorInput = {},
+                    onClearMonitorHistory = {},
+                    onSetMonitorLineEnding = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("monitor_serial_diagnostics").assertIsDisplayed()
+        composeRule.onNodeWithText("Session 7 | Port 2002:0 | reconnecting").assertIsDisplayed()
+        composeRule.onNodeWithText("Reader active | monitor_reader_read").assertIsDisplayed()
     }
 
     @Test

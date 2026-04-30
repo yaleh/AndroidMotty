@@ -2,6 +2,10 @@ package com.example.androidmotty.app
 
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.SessionOwner
+import com.example.androidmotty.usb.Bl61xFlashProgrammer
+import com.example.androidmotty.usb.EspFlashProgrammer
+import com.example.androidmotty.feature.projects.ProjectPackageSummary
+import com.example.androidmotty.feature.projects.ProjectSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -188,6 +192,50 @@ class AppShellTest {
     }
 
     @Test
+    fun `app shell flash factory exposes native bouffalo and espressif programmers`() {
+        val factory = AppShell.createFlashProgrammerFactory()
+
+        assertTrue(factory.create("bouffalo", "bl616") is Bl61xFlashProgrammer)
+        assertTrue(factory.create("espressif", "esp32") is EspFlashProgrammer)
+    }
+
+    @Test
+    fun `flash target summary includes family and baud for truthful UI copy`() {
+        assertEquals(
+            "Chip: esp32    Family: espressif    Baud: 921600",
+            AppShell.flashTargetSummary(chip = "esp32", family = "espressif", baudRate = 921600)
+        )
+    }
+
+    @Test
+    fun `flash blocked message is explicit for unsupported targets`() {
+        assertEquals(
+            "Unsupported flash target on this Android build: family=nordic chip=nrf52840",
+            AppShell.flashBlockedMessage(
+                testProject(
+                    chip = "nrf52840",
+                    family = "nordic",
+                    isFlashReady = false
+                )
+            )
+        )
+    }
+
+    @Test
+    fun `flash blocked message reports incomplete metadata separately from unsupported target`() {
+        assertEquals(
+            "Flash blocked: firmware metadata is incomplete for native Android flashing",
+            AppShell.flashBlockedMessage(
+                testProject(
+                    chip = "esp32",
+                    family = "espressif",
+                    isFlashReady = false
+                )
+            )
+        )
+    }
+
+    @Test
     fun `format device identity appends stable port suffix for sibling ports`() {
         assertEquals(
             "1234:5678 USB Serial Port 2",
@@ -227,7 +275,8 @@ class AppShellTest {
     }
 
     private fun locateRepoRoot(): File {
-        var current: File? = File(System.getProperty("user.dir"))
+        val startDir = System.getProperty("user.dir") ?: error("user.dir is not available")
+        var current: File? = File(startDir)
         repeat(5) {
             if (current?.resolve("settings.gradle.kts")?.exists() == true) {
                 return current!!
@@ -252,5 +301,26 @@ class AppShellTest {
         vendorId = 0x1234,
         productId = 0x5678,
         hasPermission = hasPermission
+    )
+
+    private fun testProject(
+        chip: String = "bl616",
+        family: String? = "bouffalo",
+        isFlashReady: Boolean = true
+    ) = ProjectSummary(
+        id = "project",
+        name = "project",
+        chip = chip,
+        family = family,
+        erase = "segment",
+        baudRate = 115200,
+        packageInfo = ProjectPackageSummary(
+            available = true,
+            filename = "project.zip",
+            reason = ""
+        ),
+        isFlashReady = isFlashReady,
+        firmware = emptyList(),
+        firmwareCount = 0
     )
 }

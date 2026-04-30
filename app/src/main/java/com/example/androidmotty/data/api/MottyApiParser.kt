@@ -18,9 +18,17 @@ object MottyApiParser {
             id = getString("id"),
             name = getString("name"),
             chip = getString("chip"),
+            family = optString("family").takeIf { !isNull("family") },
             erase = getString("erase"),
             baudRate = getInt("baud_rate"),
             revision = optString("revision").takeIf { !isNull("revision") },
+            flashConfig = FlashConfigDto(
+                flashSize = optString("flash_size").takeIf { !isNull("flash_size") },
+                flashMode = optString("flash_mode").takeIf { !isNull("flash_mode") },
+                flashFreq = optString("flash_freq").takeIf { !isNull("flash_freq") }
+            ).takeIf {
+                it.flashSize != null || it.flashMode != null || it.flashFreq != null
+            },
             packageInfo = getJSONObject("package").toProjectPackageDto(),
             firmware = getJSONArray("firmware").toFirmwareDtos()
         )

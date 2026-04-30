@@ -1,5 +1,6 @@
 package com.example.androidmotty.feature.projects
 
+import com.example.androidmotty.data.api.FlashConfigDto
 import com.example.androidmotty.data.api.FirmwareDto
 import com.example.androidmotty.data.api.MottyApi
 import com.example.androidmotty.data.api.ProjectDto
@@ -7,6 +8,7 @@ import com.example.androidmotty.data.api.ProjectPackageDto
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProjectRepositoryTest {
@@ -20,9 +22,11 @@ class ProjectRepositoryTest {
                             id = "webesp",
                             name = "WebESP",
                             chip = "bl616",
+                            family = "bouffalo",
                             erase = "segment",
                             baudRate = 2_000_000,
                             revision = "rev-a",
+                            flashConfig = null,
                             packageInfo = ProjectPackageDto(
                                 available = true,
                                 filename = "webesp-firmware.zip",
@@ -51,9 +55,11 @@ class ProjectRepositoryTest {
                 id = "webesp",
                 name = "WebESP",
                 chip = "bl616",
+                family = "bouffalo",
                 erase = "segment",
                 baudRate = 2_000_000,
                 revision = "rev-a",
+                flashConfig = null,
                 packageInfo = ProjectPackageSummary(
                     available = true,
                     filename = "webesp-firmware.zip",
@@ -86,9 +92,11 @@ class ProjectRepositoryTest {
                             id = "fallback-demo",
                             name = "Fallback Demo",
                             chip = "unknown",
+                            family = null,
                             erase = "segment",
                             baudRate = 2_000_000,
                             revision = "rev-fallback",
+                            flashConfig = null,
                             packageInfo = ProjectPackageDto(
                                 available = false,
                                 filename = "fallback-demo-firmware.zip",
@@ -120,5 +128,81 @@ class ProjectRepositoryTest {
         assertEquals(null, project.firmware.single().sizeBytes)
         assertEquals(null, project.firmware.single().modifiedAt)
         assertEquals(null, project.firmware.single().sha256)
+    }
+
+    @Test
+    fun `fetchProjects marks esp project as flash ready when family and addressed firmware are supported`() = runTest {
+        val repository = ProjectRepository(
+            api = object : MottyApi {
+                override suspend fun getProjects(baseUrl: String): List<ProjectDto> {
+                    return listOf(
+                        ProjectDto(
+                            id = "esp-demo",
+                            name = "ESP Demo",
+                            chip = "esp32",
+                            family = "espressif",
+                            erase = "segment",
+                            baudRate = 115_200,
+                            revision = "rev-esp",
+                            flashConfig = FlashConfigDto(
+                                flashSize = "4MB",
+                                flashMode = "dio",
+                                flashFreq = "40m"
+                            ),
+                            packageInfo = ProjectPackageDto(
+                                available = true,
+                                filename = "esp-demo-firmware.zip",
+                                reason = ""
+                            ),
+                            firmware = listOf(
+                                FirmwareDto(name = "Bootloader", file = "bootloader.bin", addr = "0x1000"),
+                                FirmwareDto(name = "Application", file = "app.bin", addr = "0x10000")
+                            )
+                        )
+                    )
+                }
+            }
+        )
+
+        val project = repository.fetchProjects("http://transformer.jx.lrfz.com:8765").single()
+
+        assertEquals("espressif", project.family)
+        assertEquals("4MB", project.flashConfig?.flashSize)
+        assertTrue(project.isFlashReady)
+    }
+
+    @Test
+    fun `fetchProjects blocks project with unsupported family even when chip and addresses are present`() = runTest {
+        val repository = ProjectRepository(
+            api = object : MottyApi {
+                override suspend fun getProjects(baseUrl: String): List<ProjectDto> {
+                    return listOf(
+                        ProjectDto(
+                            id = "future-demo",
+                            name = "Future Demo",
+                            chip = "nrf52840",
+                            family = "nordic",
+                            erase = "segment",
+                            baudRate = 115_200,
+                            revision = "rev-future",
+                            flashConfig = null,
+                            packageInfo = ProjectPackageDto(
+                                available = true,
+                                filename = "future-demo-firmware.zip",
+                                reason = ""
+                            ),
+                            firmware = listOf(
+                                FirmwareDto(name = "Application", file = "app.bin", addr = "0x10000")
+                            )
+                        )
+                    )
+                }
+            }
+        )
+
+        val project = repository.fetchProjects("http://transformer.jx.lrfz.com:8765").single()
+
+        assertEquals("nordic", project.family)
+        assertFalse(project.isFlashReady)
     }
 }

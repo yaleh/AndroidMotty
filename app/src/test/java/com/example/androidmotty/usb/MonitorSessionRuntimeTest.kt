@@ -254,6 +254,9 @@ class MonitorSessionRuntimeTest {
         assertEquals(MonitorLineEnding.CRLF, runtime.state.monitorLineEnding)
         assertArrayEquals("help\r\n".encodeToByteArray(), connection.writes.single())
         assertEquals(null, runtime.state.lastMonitorSendError)
+        assertEquals(1L, runtime.state.serialDiagnostics.sessionId)
+        assertEquals(6, runtime.state.serialDiagnostics.lastWriteBytes)
+        assertEquals("monitor_send", runtime.state.serialDiagnostics.lastEvent)
 
         runtime.disconnectAndAwait()
     }
@@ -403,6 +406,124 @@ class MonitorSessionRuntimeTest {
     }
 
     @Test
+    fun `repeated monitor connect on same device reuses active session instead of reopening port`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Shell Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val openedDevices = mutableListOf<UsbSerialDevice>()
+        val connection = FakeSerialConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection),
+                openedDevices = openedDevices
+            ),
+            tunnelClient = FakeTunnelClient(),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectMonitor(device, 115200)
+        advanceUntilIdle()
+        runtime.connectMonitor(device, 115200)
+        advanceUntilIdle()
+
+        assertEquals(listOf(device), openedDevices)
+        assertEquals(1L, runtime.state.serialDiagnostics.sessionId)
+        assertEquals("session_reused", runtime.state.serialDiagnostics.lastEvent)
+        assertEquals("connect_monitor", runtime.state.serialDiagnostics.lastTrigger)
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `monitor session diagnostics track latest serial read activity`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Shell Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val connection = FakeSerialConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectMonitor(device, 115200)
+        advanceUntilIdle()
+        connection.enqueueRead("boot".encodeToByteArray())
+        advanceUntilIdle()
+
+        assertEquals(1L, runtime.state.serialDiagnostics.sessionId)
+        assertEquals(device.deviceId, runtime.state.serialDiagnostics.deviceId)
+        assertEquals(115200, runtime.state.serialDiagnostics.baudRate)
+        assertEquals(4, runtime.state.serialDiagnostics.lastReadBytes)
+        assertEquals("62 6F 6F 74", runtime.state.serialDiagnostics.lastReadHex)
+        assertEquals("monitor_reader_read", runtime.state.serialDiagnostics.lastEvent)
+        assertTrue(runtime.state.serialDiagnostics.readerActive)
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `idle reader events are throttled by elapsed time`() {
+        assertTrue(shouldRecordReaderIdleEvent(lastRecordedAtMs = null, nowMs = 100, throttleMs = 20))
+        assertFalse(shouldRecordReaderIdleEvent(lastRecordedAtMs = 100, nowMs = 119, throttleMs = 20))
+        assertTrue(shouldRecordReaderIdleEvent(lastRecordedAtMs = 100, nowMs = 120, throttleMs = 20))
+    }
+
+    @Test
+    fun `tunnel reconnect assigns a new serial session id`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Reconnect Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val firstSerial = FakeSerialConnection()
+        val secondSerial = FakeSerialConnection()
+        val firstTunnel = FakeTunnelConnection()
+        val secondTunnel = FakeTunnelConnection()
+        val tunnelClient = FakeTunnelClient(firstTunnel, secondTunnel)
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(firstSerial, secondSerial)
+            ),
+            tunnelClient = tunnelClient,
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
+        assertEquals(1L, runtime.state.serialDiagnostics.sessionId)
+
+        firstTunnel.emit(TunnelEvent.Closed(1006, "link lost"))
+        advanceUntilIdle()
+
+        assertEquals(2L, runtime.state.serialDiagnostics.sessionId)
+        assertEquals("reconnect_tunnel:http://192.168.3.246:8765", runtime.state.serialDiagnostics.lastTrigger)
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
     fun `start flash owns session and reports progress`() = runTest {
         val device = UsbSerialDevice(
             deviceId = "usb-1:1",
@@ -444,6 +565,7 @@ class MonitorSessionRuntimeTest {
         assertEquals(100, runtime.state.flashProgress?.percent)
         assertTrue(runtime.state.logs.any { it.contains("flash ok") })
         assertTrue(runtime.state.logs.any { it.contains("done") })
+        assertEquals(listOf(ControlLineState(false, false)), connection.controlLineStates)
         assertEquals(listOf(device), openedDevices)
     }
 
@@ -489,6 +611,97 @@ class MonitorSessionRuntimeTest {
         assertEquals(0, artifactSource.downloadCalls)
         assertEquals(localAssets, programmer.lastAssets)
         assertTrue(runtime.state.logs.any { it.contains("flash ok") })
+    }
+
+    @Test
+    fun `start flash routes execution through family-aware programmer factory`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "ESP Flash Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val connection = FakeSerialConnection()
+        val bouffaloProgrammer = FakeFlashProgrammer()
+        val espressifProgrammer = FakeFlashProgrammer()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(connection)
+            ),
+            tunnelClient = FakeTunnelClient(),
+            flashProgrammerFactory = MappingFlashProgrammerFactory(
+                mapOf(
+                    "bouffalo" to bouffaloProgrammer,
+                    "espressif" to espressifProgrammer
+                )
+            ),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+        val localAssets = DownloadedFirmwareAssets(
+            projectId = "esp-demo",
+            chip = "esp32",
+            family = "espressif",
+            segments = listOf(FirmwareSegmentAsset("Application", 0x10000, byteArrayOf(0x21, 0x22))),
+            flashPara = null
+        )
+
+        runtime.startFlash(
+            device = device,
+            assets = localAssets,
+            eraseMode = "segment",
+            baudRate = 115_200
+        )
+        advanceUntilIdle()
+
+        assertEquals(null, bouffaloProgrammer.lastAssets)
+        assertEquals(localAssets, espressifProgrammer.lastAssets)
+    }
+
+    @Test
+    fun `start flash blocks unsupported family before opening serial connection`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Future Flash Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val openedDevices = mutableListOf<UsbSerialDevice>()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(FakeSerialConnection()),
+                openedDevices = openedDevices
+            ),
+            tunnelClient = FakeTunnelClient(),
+            flashProgrammerFactory = MappingFlashProgrammerFactory(emptyMap()),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+        val localAssets = DownloadedFirmwareAssets(
+            projectId = "future-demo",
+            chip = "nrf52840",
+            family = "nordic",
+            segments = listOf(FirmwareSegmentAsset("Application", 0x10000, byteArrayOf(0x21, 0x22))),
+            flashPara = null
+        )
+
+        runtime.startFlash(
+            device = device,
+            assets = localAssets,
+            eraseMode = "segment",
+            baudRate = 115_200
+        )
+        advanceUntilIdle()
+
+        assertTrue(openedDevices.isEmpty())
+        assertEquals(MonitorConnectionState.Error, runtime.state.connectionState)
+        assertEquals("Unsupported flash target: family=nordic chip=nrf52840", runtime.state.errorMessage)
     }
 
     @Test
@@ -549,18 +762,27 @@ private class FakeUsbSerialManager(
 }
 
 private class FakeSerialConnection : SerialConnection {
-    private val reads = Channel<ByteArray?>(Channel.UNLIMITED)
+    private val reads = Channel<SerialReadResult>(Channel.UNLIMITED)
     val writes = mutableListOf<ByteArray>()
     val controlLineStates = mutableListOf<ControlLineState>()
     var closed = false
         private set
 
     fun enqueueRead(bytes: ByteArray?) {
-        reads.trySend(bytes)
+        reads.trySend(
+            when (bytes) {
+                null -> SerialReadResult.Closed
+                else -> SerialReadResult.Data(bytes)
+            }
+        )
     }
 
-    override suspend fun read(): ByteArray? {
-        return reads.receiveCatching().getOrNull()
+    fun enqueueTimeout() {
+        reads.trySend(SerialReadResult.Timeout)
+    }
+
+    override suspend fun read(): SerialReadResult {
+        return reads.receiveCatching().getOrNull() ?: SerialReadResult.Closed
     }
 
     override suspend fun write(bytes: ByteArray) {
@@ -663,11 +885,21 @@ private class FakeFlashProgrammer(
     }
 }
 
+private class MappingFlashProgrammerFactory(
+    private val programmers: Map<String, FlashProgrammer>
+) : FlashProgrammerFactory {
+    override fun create(family: String?, chip: String): FlashProgrammer {
+        return programmers[family]
+            ?: error("Unsupported flash target: family=$family chip=$chip")
+    }
+}
+
 private fun demoProject(): ProjectSummary {
     return ProjectSummary(
         id = "webesp",
         name = "WebESP",
         chip = "bl616",
+        family = "bouffalo",
         erase = "segment",
         baudRate = 2_000_000,
         packageInfo = ProjectPackageSummary(

@@ -12,7 +12,7 @@ data class UsbSerialDevice(
 )
 
 interface SerialConnection {
-    suspend fun read(): ByteArray?
+    suspend fun read(): SerialReadResult
 
     suspend fun write(bytes: ByteArray)
 
@@ -21,6 +21,14 @@ interface SerialConnection {
     suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) = Unit
 
     fun close()
+}
+
+sealed interface SerialReadResult {
+    data class Data(val bytes: ByteArray) : SerialReadResult
+
+    data object Timeout : SerialReadResult
+
+    data object Closed : SerialReadResult
 }
 
 interface UsbSerialManager {
@@ -65,7 +73,8 @@ data class MonitorSessionState(
     val lastMonitorSendError: String? = null,
     val flashProgress: FlashProgress? = null,
     val errorMessage: String? = null,
-    val tunnelDiagnostics: TunnelDiagnostics = TunnelDiagnostics()
+    val tunnelDiagnostics: TunnelDiagnostics = TunnelDiagnostics(),
+    val serialDiagnostics: SerialDiagnostics = SerialDiagnostics()
 )
 
 data class TunnelDiagnostics(
@@ -75,4 +84,19 @@ data class TunnelDiagnostics(
     val outboundBytes: Long = 0,
     val lastEvent: String? = null,
     val lastError: String? = null
+)
+
+data class SerialDiagnostics(
+    val sessionId: Long? = null,
+    val owner: SessionOwner = SessionOwner.None,
+    val deviceId: String? = null,
+    val physicalDeviceId: String? = null,
+    val portIndex: Int? = null,
+    val baudRate: Int? = null,
+    val lastTrigger: String? = null,
+    val lastEvent: String? = null,
+    val lastReadBytes: Int? = null,
+    val lastReadHex: String? = null,
+    val lastWriteBytes: Int? = null,
+    val readerActive: Boolean = false
 )

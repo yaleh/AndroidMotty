@@ -39,6 +39,7 @@ class LocalFlashPackageParserTest {
         assertEquals("webesp-firmware.zip", parsed.packageName)
         assertEquals("webesp", parsed.projectName)
         assertEquals("bl616", parsed.chip)
+        assertEquals("bouffalo", parsed.family)
         assertEquals("segment", parsed.erase)
         assertEquals(2_000_000, parsed.baudRate)
         assertEquals(2, parsed.firmware.size)
@@ -50,6 +51,64 @@ class LocalFlashPackageParserTest {
         assertArrayEquals(byteArrayOf(0x11, 0x22), parsed.assets.flashPara)
         assertArrayEquals(byteArrayOf(0x01, 0x02), parsed.assets.segments[0].bytes)
         assertArrayEquals(byteArrayOf(0x03, 0x04), parsed.assets.segments[1].bytes)
+    }
+
+    @Test
+    fun `parse accepts esp32 package without flash para and preserves flash config`() {
+        val parsed = parser.parse(
+            packageName = "esp32-demo.zip",
+            bytes = buildPackageZip(
+                firmwareJson = """
+                    {
+                      "chip": "esp32",
+                      "name": "esp32-demo",
+                      "erase": "segment",
+                      "baud_rate": 921600,
+                      "flash_size": "4MB",
+                      "flash_mode": "dio",
+                      "flash_freq": "40m",
+                      "firmware": [
+                        { "name": "Bootloader", "file": "bootloader.bin", "addr": "0x001000" },
+                        { "name": "Application", "file": "app.bin", "addr": "0x010000" }
+                      ]
+                    }
+                """.trimIndent(),
+                entries = mapOf(
+                    "bootloader.bin" to byteArrayOf(0x01, 0x02),
+                    "app.bin" to byteArrayOf(0x03, 0x04)
+                )
+            )
+        )
+
+        assertEquals("esp32", parsed.chip)
+        assertEquals("espressif", parsed.family)
+        assertEquals(null, parsed.assets.flashPara)
+        assertEquals("4MB", parsed.assets.flashConfig?.flashSize)
+        assertEquals("dio", parsed.assets.flashConfig?.flashMode)
+        assertEquals("40m", parsed.assets.flashConfig?.flashFreq)
+    }
+
+    @Test
+    fun `parse accepts esp8266 package with explicit family and no flash para`() {
+        val parsed = parser.parse(
+            packageName = "esp8266-demo.zip",
+            bytes = buildPackageZip(
+                firmwareJson = """
+                    {
+                      "chip": "esp8266",
+                      "family": "espressif",
+                      "name": "esp8266-demo",
+                      "firmware": [
+                        { "name": "Application", "file": "app.bin", "addr": "0x000000" }
+                      ]
+                    }
+                """.trimIndent(),
+                entries = mapOf("app.bin" to byteArrayOf(0x01, 0x02))
+            )
+        )
+
+        assertEquals("espressif", parsed.family)
+        assertEquals(null, parsed.assets.flashPara)
     }
 
     @Test
