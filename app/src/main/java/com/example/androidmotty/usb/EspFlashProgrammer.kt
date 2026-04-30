@@ -16,6 +16,11 @@ internal object EspCommand {
     const val SpiSetParams = 0x0B
 }
 
+internal enum class EspBootProfile(val logName: String, val resetDelayMs: Long) {
+    Short("esp_boot_reset_50", 50),
+    Long("esp_boot_reset_550", 550)
+}
+
 class EspFlashProgrammer(
     private val blockSize: Int = 0x400,
     private val syncAttempts: Int = 7,
@@ -55,13 +60,11 @@ class EspFlashProgrammer(
         val chip = assets.chip.lowercase()
         emit(FlashEvent.Progress("connect", 0))
         connection.setParameters(115200)
-        enterBootloader(connection, chip)
-        sync(connection)
+        enterBootloaderAndConfirm(connection, chip)
         emit(FlashEvent.Progress("connect", 25))
 
         if (chip == "esp32") {
             sendCommand(connection, EspCommand.SpiAttach, byteArrayOf(0, 0, 0, 0))
-            sendCommand(connection, EspCommand.SpiSetParams, buildSpiSetParamsPayload(assets))
             if (baudRate > 115200) {
                 sendCommand(connection, EspCommand.ChangeBaudRate, u32le(baudRate) + u32le(115200))
                 connection.setParameters(baudRate)
@@ -82,78 +85,111 @@ class EspFlashProgrammer(
         )
     }
 
-    private suspend fun enterBootloader(connection: SerialConnection, chip: String) {
-        runCatching {
-            if (chip == "esp8266") {
-                // Some CP2102 boards wire DTR/RTS opposite to the default esptool assumption.
-                // Flip the lines for ESP8266 and keep the timing otherwise identical.
-                serialDebugLog("esp_boot enter_bootloader profile=esp8266_swapped stage=idle dtr=false rts=false")
-                connection.setControlLines(dataTerminalReady = false, requestToSend = false)
-                delay(bootStepDelayMs)
-                serialDebugLog("esp_boot enter_bootloader profile=esp8266_swapped stage=reset_low dtr=true rts=false")
-                connection.setControlLines(dataTerminalReady = true, requestToSend = false)
-                delay(bootStepDelayMs)
-                serialDebugLog("esp_boot enter_bootloader profile=esp8266_swapped stage=gpio0_low_while_reset dtr=true rts=true")
-                connection.setControlLines(dataTerminalReady = true, requestToSend = true)
-                delay(bootReleaseDelayMs)
-                serialDebugLog("esp_boot enter_bootloader profile=esp8266_swapped stage=release_reset_keep_gpio0_low dtr=false rts=true")
-                connection.setControlLines(dataTerminalReady = false, requestToSend = true)
-                delay(bootReleaseDelayMs)
-                serialDebugLog("esp_boot enter_bootloader profile=esp8266_swapped stage=release_all dtr=false rts=false")
-                connection.setControlLines(dataTerminalReady = false, requestToSend = false)
-            } else {
-                // Match the classic esptool reset sequence:
-                // keep GPIO0 high, pull EN low, then pull GPIO0 low while EN is still low,
-                // and only then release EN.
-                serialDebugLog("esp_boot enter_bootloader profile=default stage=idle dtr=false rts=false")
-                connection.setControlLines(dataTerminalReady = false, requestToSend = false)
-                delay(bootStepDelayMs)
-                serialDebugLog("esp_boot enter_bootloader profile=default stage=reset_low dtr=false rts=true")
-                connection.setControlLines(dataTerminalReady = false, requestToSend = true)
-                delay(bootStepDelayMs)
-                serialDebugLog("esp_boot enter_bootloader profile=default stage=gpio0_low_while_reset dtr=true rts=true")
-                connection.setControlLines(dataTerminalReady = true, requestToSend = true)
-                delay(bootReleaseDelayMs)
-                serialDebugLog("esp_boot enter_bootloader profile=default stage=release_reset_keep_gpio0_low dtr=true rts=false")
-                connection.setControlLines(dataTerminalReady = true, requestToSend = false)
-                delay(bootReleaseDelayMs)
-                serialDebugLog("esp_boot enter_bootloader profile=default stage=release_all dtr=false rts=false")
-                connection.setControlLines(dataTerminalReady = false, requestToSend = false)
+    private suspend fun enterBootloaderAndConfirm(connection: SerialConnection, chip: String) {
+        var lastError: Throwable? = null
+        val profiles = listOf(EspBootProfile.Short, EspBootProfile.Long)
+        repeat(syncAttempts) { attempt ->
+            val profile = profiles[attempt % profiles.size]
+            try {
+                enterBootloader(connection, chip, profile)
+                delay(postBootDelayMs)
+                clearPendingBytes("pre_sync_${profile.logName}")
+                sync(connection, profile.logName)
+                return
+            } catch (error: Throwable) {
+                lastError = error
+                if (error is FlashException && error.code != FlashErrorCode.SyncFailed) {
+                    throw error
+                }
+                serialDebugLog(
+                    "esp_boot profile_failed profile=${profile.logName} attempt=${attempt + 1}/$syncAttempts error=${error.message.orEmpty()}"
+                )
+                clearPendingBytes("profile_retry_${profile.logName}")
             }
-            delay(postBootDelayMs)
-            drainPendingBytes(
-                connection = connection,
-                reason = "post_boot_settle",
-                quietWindowMs = 300,
-                maxDrainMs = 2_000
-            )
         }
+
+        throw (lastError as? FlashException)
+            ?: FlashException(FlashErrorCode.SyncFailed, "ESP boot confirmation failed after boot profile retries")
     }
 
-    private suspend fun sync(connection: SerialConnection) {
+    private suspend fun enterBootloader(
+        connection: SerialConnection,
+        chip: String,
+        profile: EspBootProfile
+    ) {
+        serialDebugLog("esp_boot enter_bootloader chip=$chip profile=${profile.logName} stage=idle dtr=false rts=false")
+        connection.setDataTerminalReady(dataTerminalReady = false)
+        connection.setRequestToSend(requestToSend = true)
+        delay(bootStepDelayMs)
+        serialDebugLog("esp_boot enter_bootloader chip=$chip profile=${profile.logName} stage=reset_low dtr=false rts=true")
+        connection.setDataTerminalReady(dataTerminalReady = true)
+        connection.setRequestToSend(requestToSend = false)
+        delay(profile.resetDelayMs)
+        serialDebugLog("esp_boot enter_bootloader chip=$chip profile=${profile.logName} stage=boot_mode_hold dtr=true rts=false")
+        connection.setDataTerminalReady(dataTerminalReady = false)
+    }
+
+    private suspend fun sync(
+        connection: SerialConnection,
+        profileName: String?,
+        retryCount: Int = 5
+    ) {
         val syncPayload = byteArrayOf(0x07, 0x07, 0x12, 0x20) + ByteArray(32) { 0x55.toByte() }
-        repeat(syncAttempts) { attempt ->
+        repeat(retryCount) { attempt ->
             ensureNotAborted()
             serialDebugLog(
-                "esp_sync attempt=${attempt + 1}/$syncAttempts timeoutMs=$syncTimeoutMs pendingBytes=${readBuffer.size}"
+                "esp_sync attempt=${attempt + 1}/$retryCount timeoutMs=$syncTimeoutMs pendingBytes=${readBuffer.size} profile=${profileName.orEmpty()}"
             )
             runCatching {
                 sendCommand(connection, EspCommand.Sync, syncPayload, responseTimeoutMs = syncTimeoutMs)
-                delay(postSyncSettleDelayMs)
+                drainPendingBytes(
+                    connection = connection,
+                    reason = "post_sync_settle_${profileName.orEmpty()}",
+                    quietWindowMs = 100,
+                    maxDrainMs = postSyncSettleDelayMs + 250
+                )
                 clearPendingBytes("post_sync")
-                drainPendingBytes(connection, "post_sync_settle")
-                serialDebugLog("esp_sync ok attempt=${attempt + 1}/$syncAttempts")
+                delay(postSyncSettleDelayMs)
+                serialDebugLog("esp_sync ok attempt=${attempt + 1}/$retryCount profile=${profileName.orEmpty()}")
                 return
             }.onFailure { error ->
                 serialDebugLog(
-                    "esp_sync failed attempt=${attempt + 1}/$syncAttempts error=${error.message.orEmpty()}"
+                    "esp_sync failed attempt=${attempt + 1}/$retryCount profile=${profileName.orEmpty()} error=${error.message.orEmpty()}"
                 )
             }
-            if (attempt < syncAttempts - 1) {
+            if (attempt < retryCount - 1) {
+                delay(postSyncSettleDelayMs)
                 delay(100)
             }
         }
-        throw FlashException(FlashErrorCode.SyncFailed, "ESP sync failed after $syncAttempts attempts")
+        throw FlashException(FlashErrorCode.SyncFailed, "ESP boot sync failed after $retryCount attempts")
+    }
+
+    private suspend fun drainPendingBytes(
+        connection: SerialConnection,
+        reason: String,
+        quietWindowMs: Long,
+        maxDrainMs: Long
+    ) {
+        val startedAt = System.currentTimeMillis()
+        val discarded = ArrayList<Byte>()
+        while (System.currentTimeMillis() - startedAt < maxDrainMs) {
+            val result = withTimeoutOrNull(quietWindowMs) { connection.read() } ?: break
+            when (result) {
+                SerialReadResult.Closed -> throw FlashException(FlashErrorCode.PortError, "serial port closed")
+                SerialReadResult.Timeout -> break
+                is SerialReadResult.Data -> {
+                    if (result.bytes.isNotEmpty()) {
+                        discarded.addAll(result.bytes.toList())
+                    }
+                }
+            }
+        }
+        if (discarded.isNotEmpty()) {
+            serialDebugLog(
+                "esp_buffer_discard reason=$reason bytes=${discarded.size} hex=${discarded.toByteArray().toHexString()}"
+            )
+        }
     }
 
     private suspend fun writeSegments(
@@ -170,12 +206,14 @@ class EspFlashProgrammer(
             ensureNotAborted()
             val paddedSize = alignUp(segment.bytes.size, blockSize)
             val blockCount = paddedSize / blockSize
+            val flashBeginTimeoutMs = eraseTimeoutMs(paddedSize)
             sendCommand(
                 connection,
                 EspCommand.FlashBegin,
-                u32le(paddedSize) + u32le(blockCount) + u32le(blockSize) + u32le(segment.addr)
+                u32le(paddedSize) + u32le(blockCount) + u32le(blockSize) + u32le(segment.addr),
+                responseTimeoutMs = flashBeginTimeoutMs
             )
-            segment.bytes.asList().chunked(blockSize).forEachIndexed { sequence, chunk ->
+            segment.bytes.asList().chunked(blockSize).forEachIndexed { sequence, chunk -> 
                 ensureNotAborted()
                 val chunkBytes = chunk.toByteArray()
                 val paddedChunk = if (chunkBytes.size == blockSize) {
@@ -216,10 +254,9 @@ class EspFlashProgrammer(
         val response = readFrame(connection, responseTimeoutMs, commandId, command)
         val direction = response.getOrNull(0)?.toInt()?.and(0xFF)
         val responseCommand = response.getOrNull(1)?.toInt()?.and(0xFF)
-        val statusPayload = response.drop(8).toByteArray()
-        if (direction != 0x01 || responseCommand != command || statusPayload.any { it != 0.toByte() }) {
+        if (direction != 0x01 || responseCommand != command) {
             serialDebugLog(
-                "esp_command_failed id=$commandId cmd=0x${command.toString(16)} response=${response.toHexString()} status=${statusPayload.toHexString()} direction=${direction?.toString(16).orEmpty()} responseCommand=${responseCommand?.toString(16).orEmpty()} pendingBytes=${readBuffer.size}"
+                "esp_command_failed id=$commandId cmd=0x${command.toString(16)} response=${response.toHexString()} direction=${direction?.toString(16).orEmpty()} responseCommand=${responseCommand?.toString(16).orEmpty()} pendingBytes=${readBuffer.size}"
             )
             throw FlashException(
                 FlashErrorCode.CommandError,
@@ -296,39 +333,11 @@ class EspFlashProgrammer(
                 }
                 error("unreachable")
             }
+            ?: throw FlashException(FlashErrorCode.Timeout, "timeout waiting for ESP response")
         } catch (error: FlashException) {
             throw error
         } catch (error: Throwable) {
             throw FlashException(FlashErrorCode.Timeout, "timeout waiting for ESP response", error)
-        }
-    }
-
-    private suspend fun drainPendingBytes(
-        connection: SerialConnection,
-        reason: String,
-        quietWindowMs: Long = 80,
-        maxDrainMs: Long = 400
-    ) {
-        val startedAt = System.currentTimeMillis()
-        var drainedBytes = 0
-        val discarded = ArrayList<Byte>()
-        while (System.currentTimeMillis() - startedAt < maxDrainMs) {
-            val result = withTimeoutOrNull(quietWindowMs) { connection.read() } ?: break
-            when (result) {
-                SerialReadResult.Closed -> throw FlashException(FlashErrorCode.PortError, "serial port closed")
-                SerialReadResult.Timeout -> break
-                is SerialReadResult.Data -> {
-                    if (result.bytes.isNotEmpty()) {
-                        result.bytes.forEach { byte -> discarded.add(byte) }
-                        drainedBytes += result.bytes.size
-                    }
-                }
-            }
-        }
-        if (discarded.isNotEmpty()) {
-            serialDebugLog(
-                "esp_buffer_discard reason=$reason bytes=$drainedBytes hex=${discarded.toByteArray().toHexString()}"
-            )
         }
     }
 
@@ -384,15 +393,24 @@ class EspFlashProgrammer(
         ) + payload
     }
 
-    private fun buildSpiSetParamsPayload(assets: DownloadedFirmwareAssets): ByteArray {
-        val size = when (assets.flashConfig?.flashSize?.uppercase()) {
-            "2MB" -> 0x0020_0000
-            "4MB" -> 0x0040_0000
-            "8MB" -> 0x0080_0000
-            "16MB" -> 0x0100_0000
-            else -> 0x0040_0000
-        }
-        return u32le(0) + u32le(size) + u32le(0x10000) + u32le(0x1000) + u32le(0xFFFF)
+    private fun u32le(value: Int): ByteArray {
+        return byteArrayOf(
+            (value and 0xFF).toByte(),
+            ((value ushr 8) and 0xFF).toByte(),
+            ((value ushr 16) and 0xFF).toByte(),
+            ((value ushr 24) and 0xFF).toByte()
+        )
+    }
+
+    private fun alignUp(size: Int, alignment: Int): Int {
+        if (size == 0) return alignment
+        val remainder = size % alignment
+        return if (remainder == 0) size else size + (alignment - remainder)
+    }
+
+    private fun eraseTimeoutMs(sizeBytes: Int): Long {
+        val timeout = sizeBytes.toLong() * 30_000L / 1_000_000L
+        return timeout.coerceAtLeast(3_000L)
     }
 
     private fun decodeSlip(frame: ByteArray): ByteArray {
@@ -435,23 +453,12 @@ class EspFlashProgrammer(
         return output.toByteArray()
     }
 
-    private fun u32le(value: Int): ByteArray {
-        return byteArrayOf(
-            (value and 0xFF).toByte(),
-            (value ushr 8 and 0xFF).toByte(),
-            (value ushr 16 and 0xFF).toByte(),
-            (value ushr 24 and 0xFF).toByte()
-        )
-    }
-
-    private fun alignUp(size: Int, alignment: Int): Int {
-        if (size == 0) return alignment
-        val remainder = size % alignment
-        return if (remainder == 0) size else size + (alignment - remainder)
-    }
-
     private fun ArrayDeque<Byte>.toByteArray(): ByteArray {
         return ByteArray(size) { index -> elementAt(index) }
+    }
+
+    private fun ByteArray.toHexString(): String {
+        return joinToString(" ") { byte -> "%02X".format(byte.toInt() and 0xFF) }
     }
 
     private fun ensureNotAborted() {

@@ -18,7 +18,14 @@ interface SerialConnection {
 
     suspend fun setParameters(baudRate: Int) = Unit
 
-    suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) = Unit
+    suspend fun setDataTerminalReady(dataTerminalReady: Boolean) = Unit
+
+    suspend fun setRequestToSend(requestToSend: Boolean) = Unit
+
+    suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) {
+        setDataTerminalReady(dataTerminalReady)
+        setRequestToSend(requestToSend)
+    }
 
     fun close()
 }

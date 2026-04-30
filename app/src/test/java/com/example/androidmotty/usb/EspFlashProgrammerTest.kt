@@ -32,7 +32,6 @@ class EspFlashProgrammerTest {
 
         assertTrue(connection.commands.contains(EspCommand.Sync))
         assertTrue(connection.commands.contains(EspCommand.SpiAttach))
-        assertTrue(connection.commands.contains(EspCommand.SpiSetParams))
         assertTrue(connection.commands.contains(EspCommand.ChangeBaudRate))
         assertTrue(connection.commands.contains(EspCommand.FlashBegin))
         assertTrue(connection.commands.contains(EspCommand.FlashData))
@@ -141,6 +140,8 @@ private class ScriptedEspSerialConnection(
 ) : SerialConnection {
     private val reads = Channel<SerialReadResult>(Channel.UNLIMITED)
     private var trailingSyncInjected = false
+    private var currentDtr = false
+    private var currentRts = false
 
     val commands = mutableListOf<Int>()
     val parameterUpdates = mutableListOf<Int>()
@@ -170,7 +171,19 @@ private class ScriptedEspSerialConnection(
         parameterUpdates += baudRate
     }
 
+    override suspend fun setDataTerminalReady(dataTerminalReady: Boolean) {
+        currentDtr = dataTerminalReady
+        controlLineStates += dataTerminalReady to currentRts
+    }
+
+    override suspend fun setRequestToSend(requestToSend: Boolean) {
+        currentRts = requestToSend
+        controlLineStates += currentDtr to requestToSend
+    }
+
     override suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) {
+        currentDtr = dataTerminalReady
+        currentRts = requestToSend
         controlLineStates += dataTerminalReady to requestToSend
     }
 

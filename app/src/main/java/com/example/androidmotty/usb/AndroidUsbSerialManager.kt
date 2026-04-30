@@ -227,6 +227,20 @@ private class Mik3ySerialConnection(
         }
     }
 
+    override suspend fun setDataTerminalReady(dataTerminalReady: Boolean) = withContext(Dispatchers.IO) {
+        if (!closed) {
+            serialDebugLog("setDTR dtr=$dataTerminalReady")
+            port.setDTR(dataTerminalReady)
+        }
+    }
+
+    override suspend fun setRequestToSend(requestToSend: Boolean) = withContext(Dispatchers.IO) {
+        if (!closed) {
+            serialDebugLog("setRTS rts=$requestToSend")
+            port.setRTS(requestToSend)
+        }
+    }
+
     override suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) = withContext(Dispatchers.IO) {
         if (!closed) {
             serialDebugLog("setControlLines dtr=$dataTerminalReady rts=$requestToSend")
