@@ -1,4 +1,4 @@
-package com.example.androidmotty.app
+package com.example.androidmotty.app.task
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth

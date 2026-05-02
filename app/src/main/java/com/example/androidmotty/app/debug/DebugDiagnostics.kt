@@ -1,4 +1,4 @@
-package com.example.androidmotty.app
+package com.example.androidmotty.app.debug
 
 import android.util.Log
 

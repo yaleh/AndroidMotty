@@ -2,7 +2,7 @@ package com.example.androidmotty.testutil
 
 import android.content.Intent
 import com.example.androidmotty.MainActivity
-import com.example.androidmotty.app.DebugLaunchRequest
+import com.example.androidmotty.app.debug.DebugLaunchRequest
 
 object DebugLaunchIntents {
     fun mainActivity(

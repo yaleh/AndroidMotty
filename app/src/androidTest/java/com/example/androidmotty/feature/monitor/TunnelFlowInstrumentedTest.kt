@@ -5,7 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import com.example.androidmotty.app.AppDestination
+import com.example.androidmotty.app.navigation.AppDestination
 import org.junit.Assume.assumeTrue
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,4 +1,4 @@
-package com.example.androidmotty.app
+package com.example.androidmotty.app.flash
 
 sealed interface FlashProjectSelection {
     data class Remote(val projectId: String) : FlashProjectSelection

@@ -1,4 +1,4 @@
-package com.example.androidmotty.app
+package com.example.androidmotty.app.navigation
 
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.SessionOwner

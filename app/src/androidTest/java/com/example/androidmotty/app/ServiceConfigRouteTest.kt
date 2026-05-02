@@ -1,5 +1,6 @@
 package com.example.androidmotty.app
 
+import com.example.androidmotty.app.navigation.AppDestination
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag

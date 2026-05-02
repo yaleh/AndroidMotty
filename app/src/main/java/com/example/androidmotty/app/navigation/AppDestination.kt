@@ -1,4 +1,4 @@
-package com.example.androidmotty.app
+package com.example.androidmotty.app.navigation
 
 sealed class AppDestination(val route: String) {
     data object Config : AppDestination("config")

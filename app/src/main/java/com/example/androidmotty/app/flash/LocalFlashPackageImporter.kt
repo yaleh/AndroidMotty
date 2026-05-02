@@ -1,4 +1,4 @@
-package com.example.androidmotty.app
+package com.example.androidmotty.app.flash
 
 import android.content.ContentResolver
 import android.net.Uri

@@ -1,4 +1,15 @@
-package com.example.androidmotty.app
+package com.example.androidmotty.app.shell
+
+import com.example.androidmotty.app.AndroidProjectPackageDocumentWriter
+import com.example.androidmotty.app.debug.*
+import com.example.androidmotty.app.navigation.*
+import com.example.androidmotty.app.task.*
+
+import com.example.androidmotty.app.flash.AndroidLocalFlashPackageImporter
+import com.example.androidmotty.app.flash.FlashProjectSelection
+import com.example.androidmotty.app.flash.LocalFlashPackageImporter
+import com.example.androidmotty.app.flash.LocalFlashPackageParser
+import com.example.androidmotty.app.flash.LocalFlashPackageUiState
 
 import android.content.BroadcastReceiver
 import android.content.Context

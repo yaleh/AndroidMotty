@@ -3,7 +3,7 @@
 
     <application>
         <activity
-            android:name=".app.ComposeTestHostActivity"
+            android:name=".app.debug.ComposeTestHostActivity"
             android:exported="false" />
 
         <activity android:name="com.example.androidmotty.MainActivity">
@@ -21,7 +21,7 @@
         </activity>
 
         <receiver
-            android:name=".app.DebugCommandReceiver"
+            android:name=".app.debug.DebugCommandReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.example.androidmotty.debug.SET_ROUTE" />

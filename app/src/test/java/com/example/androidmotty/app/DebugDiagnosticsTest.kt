@@ -1,5 +1,7 @@
 package com.example.androidmotty.app
 
+import com.example.androidmotty.app.debug.DebugDiagnostics
+import com.example.androidmotty.app.navigation.AppDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

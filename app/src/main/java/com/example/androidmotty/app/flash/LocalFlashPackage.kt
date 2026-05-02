@@ -1,4 +1,4 @@
-package com.example.androidmotty.app
+package com.example.androidmotty.app.flash
 
 import com.example.androidmotty.data.api.DownloadedFirmwareAssets
 import com.example.androidmotty.feature.projects.ProjectFirmwareSummary

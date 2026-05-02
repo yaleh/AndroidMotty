@@ -1,5 +1,9 @@
 package com.example.androidmotty.app
 
+import com.example.androidmotty.app.debug.DebugLaunchRequest
+import com.example.androidmotty.app.navigation.*
+import com.example.androidmotty.app.shell.AppShell
+import com.example.androidmotty.app.task.*
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.SessionOwner
 import com.example.androidmotty.usb.Bl61xFlashProgrammer
@@ -111,7 +115,7 @@ class AppShellTest {
     fun `shell layout uses bounded window contract without top safe drawing inset`() {
         val repoRoot = locateRepoRoot()
         val mainActivitySource = repoRoot.resolve("app/src/main/java/com/example/androidmotty/MainActivity.kt").readText()
-        val appShellSource = repoRoot.resolve("app/src/main/java/com/example/androidmotty/app/AppShell.kt").readText()
+        val appShellSource = repoRoot.resolve("app/src/main/java/com/example/androidmotty/app/shell/AppShell.kt").readText()
 
         assertTrue(!mainActivitySource.contains("enableEdgeToEdge()"))
         assertTrue(!appShellSource.contains("WindowInsets.safeDrawing.only(WindowInsetsSides.Top)"))

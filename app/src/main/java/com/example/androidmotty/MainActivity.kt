@@ -6,8 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.example.androidmotty.app.AppShell
-import com.example.androidmotty.app.DebugLaunchRequest
+import com.example.androidmotty.app.shell.AppShell
+import com.example.androidmotty.app.debug.DebugLaunchRequest
 import com.example.androidmotty.config.SharedPreferencesServiceConfigStore
 import com.example.androidmotty.ui.theme.AndroidMottyTheme
 

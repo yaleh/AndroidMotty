@@ -1,5 +1,6 @@
 package com.example.androidmotty.app
 
+import com.example.androidmotty.app.task.*
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText

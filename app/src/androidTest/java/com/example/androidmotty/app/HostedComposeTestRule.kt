@@ -1,5 +1,6 @@
 package com.example.androidmotty.app
 
+import com.example.androidmotty.app.debug.ComposeTestHostActivity
 import android.content.Intent
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeContentTestRule

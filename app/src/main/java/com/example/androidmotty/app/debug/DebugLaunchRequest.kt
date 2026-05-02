@@ -1,5 +1,6 @@
-package com.example.androidmotty.app
+package com.example.androidmotty.app.debug
 
+import com.example.androidmotty.app.navigation.AppDestination
 import android.content.Intent
 import android.util.Log
 import com.example.androidmotty.config.ServiceConfig

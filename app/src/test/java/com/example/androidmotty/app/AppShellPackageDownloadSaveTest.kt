@@ -1,5 +1,6 @@
 package com.example.androidmotty.app
 
+import com.example.androidmotty.app.shell.AppShell
 import com.example.androidmotty.feature.projects.ProjectPackageSummary
 import com.example.androidmotty.feature.projects.ProjectSummary
 import org.junit.Assert.assertEquals

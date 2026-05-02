@@ -1,5 +1,7 @@
 package com.example.androidmotty.app
 
+import com.example.androidmotty.app.flash.LocalFlashPackageException
+import com.example.androidmotty.app.flash.LocalFlashPackageParser
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
