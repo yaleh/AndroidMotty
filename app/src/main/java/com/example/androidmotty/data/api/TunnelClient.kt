@@ -7,6 +7,8 @@ sealed interface TunnelEvent {
 
     data class BytesReceived(val bytes: ByteArray) : TunnelEvent
 
+    data class SignalReceived(val dataTerminalReady: Boolean, val requestToSend: Boolean) : TunnelEvent
+
     data class Closed(val code: Int, val reason: String?) : TunnelEvent
 
     data class Failure(val throwable: Throwable) : TunnelEvent

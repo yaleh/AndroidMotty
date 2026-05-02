@@ -9,6 +9,7 @@ import okhttp3.WebSocketListener
 import okio.ByteString.Companion.toByteString
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,13 +40,13 @@ class OkHttpTunnelClientTest {
         val client = OkHttpTunnelClient(factory)
 
         val connection = client.connect("http://192.168.3.246:8765")
-        val payload = "hello".encodeToByteArray()
+        val payload = byteArrayOf(0x00) + "hello".encodeToByteArray()
 
         factory.listener.onMessage(factory.socket, payload.toByteString())
 
         val event = connection.events.first()
         assertTrue(event is TunnelEvent.BytesReceived)
-        assertArrayEquals(payload, (event as TunnelEvent.BytesReceived).bytes)
+        assertArrayEquals("hello".encodeToByteArray(), (event as TunnelEvent.BytesReceived).bytes)
     }
 
     @Test
@@ -74,7 +75,69 @@ class OkHttpTunnelClientTest {
         val accepted = connection.send(payload)
 
         assertTrue(accepted)
-        assertArrayEquals(payload, factory.socket.binaryMessages.single())
+        assertArrayEquals(byteArrayOf(0x00, 0x41, 0x42, 0x43), factory.socket.binaryMessages.single())
+    }
+
+    @Test
+    fun `incoming signal frame with dtr true and rts false emits SignalReceived event`() = runTest {
+        val factory = FakeWebSocketFactory()
+        val client = OkHttpTunnelClient(factory)
+
+        val connection = client.connect("http://192.168.3.246:8765")
+
+        factory.listener.onMessage(factory.socket, byteArrayOf(0x01, 0x01, 0x00).toByteString())
+
+        val event = connection.events.first()
+        assertTrue(event is TunnelEvent.SignalReceived)
+        val signal = event as TunnelEvent.SignalReceived
+        assertTrue(signal.dataTerminalReady)
+        assertFalse(signal.requestToSend)
+    }
+
+    @Test
+    fun `incoming signal frame with dtr false and rts true emits SignalReceived event`() = runTest {
+        val factory = FakeWebSocketFactory()
+        val client = OkHttpTunnelClient(factory)
+
+        val connection = client.connect("http://192.168.3.246:8765")
+
+        factory.listener.onMessage(factory.socket, byteArrayOf(0x01, 0x00, 0x01).toByteString())
+
+        val event = connection.events.first()
+        assertTrue(event is TunnelEvent.SignalReceived)
+        val signal = event as TunnelEvent.SignalReceived
+        assertFalse(signal.dataTerminalReady)
+        assertTrue(signal.requestToSend)
+    }
+
+    @Test
+    fun `incoming frame with unknown type byte is silently ignored`() = runTest {
+        val factory = FakeWebSocketFactory()
+        val client = OkHttpTunnelClient(factory)
+
+        val connection = client.connect("http://192.168.3.246:8765")
+
+        factory.listener.onMessage(factory.socket, byteArrayOf(0x42, 0x01, 0x02).toByteString())
+        factory.listener.onMessage(factory.socket, (byteArrayOf(0x00) + "after".encodeToByteArray()).toByteString())
+
+        val event = connection.events.first()
+        assertTrue(event is TunnelEvent.BytesReceived)
+        assertArrayEquals("after".encodeToByteArray(), (event as TunnelEvent.BytesReceived).bytes)
+    }
+
+    @Test
+    fun `incoming empty binary frame is silently ignored`() = runTest {
+        val factory = FakeWebSocketFactory()
+        val client = OkHttpTunnelClient(factory)
+
+        val connection = client.connect("http://192.168.3.246:8765")
+
+        factory.listener.onMessage(factory.socket, ByteArray(0).toByteString())
+        factory.listener.onMessage(factory.socket, (byteArrayOf(0x00) + "after".encodeToByteArray()).toByteString())
+
+        val event = connection.events.first()
+        assertTrue(event is TunnelEvent.BytesReceived)
+        assertArrayEquals("after".encodeToByteArray(), (event as TunnelEvent.BytesReceived).bytes)
     }
 
     private class FakeWebSocketFactory : WebSocketFactory {

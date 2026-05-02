@@ -28,7 +28,19 @@ class OkHttpTunnelClient(
                 }
 
                 override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                    events.tryEmit(TunnelEvent.BytesReceived(bytes.toByteArray()))
+                    val raw = bytes.toByteArray()
+                    if (raw.isEmpty()) return
+                    when (raw[0].toInt() and 0xFF) {
+                        0x00 -> events.tryEmit(TunnelEvent.BytesReceived(raw.copyOfRange(1, raw.size)))
+                        0x01 -> if (raw.size >= 3) {
+                            events.tryEmit(
+                                TunnelEvent.SignalReceived(
+                                    dataTerminalReady = raw[1] != 0.toByte(),
+                                    requestToSend = raw[2] != 0.toByte()
+                                )
+                            )
+                        }
+                    }
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
@@ -53,7 +65,10 @@ private class OkHttpTunnelConnection(
     override val events: Flow<TunnelEvent>
 ) : TunnelConnection {
     override suspend fun send(bytes: ByteArray): Boolean {
-        return socket.send(ByteString.of(*bytes))
+        val framed = ByteArray(bytes.size + 1)
+        framed[0] = 0x00
+        bytes.copyInto(framed, destinationOffset = 1)
+        return socket.send(ByteString.of(*framed))
     }
 
     override fun close() {

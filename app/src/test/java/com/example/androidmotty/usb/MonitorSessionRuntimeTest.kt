@@ -22,6 +22,11 @@ import org.junit.Test
 
 class MonitorSessionRuntimeTest {
     @Test
+    fun `MonitorSessionState default line ending is LF`() {
+        assertEquals(MonitorLineEnding.LF, MonitorSessionState().monitorLineEnding)
+    }
+
+    @Test
     fun `connect monitor requests permission opens connection and appends logs`() = runTest {
         val device = UsbSerialDevice(
             deviceId = "usb-1:1",
@@ -113,6 +118,57 @@ class MonitorSessionRuntimeTest {
         runtime.disconnectAndAwait()
         assertTrue(serial.closed)
         assertTrue(tunnel.closed)
+    }
+
+    @Test
+    fun `signal frame from tunnel calls setControlLines on serial connection`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1:1",
+            physicalDeviceId = "usb-1",
+            portIndex = 1,
+            portCount = 2,
+            displayName = "Signal Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        serial.enqueueTimeout()
+        val tunnel = FakeTunnelConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(serial)
+            ),
+            tunnelClient = FakeTunnelClient(tunnel),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
+
+        tunnel.emit(TunnelEvent.SignalReceived(dataTerminalReady = false, requestToSend = true))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                ControlLineState(dataTerminalReady = true, requestToSend = true),
+                ControlLineState(dataTerminalReady = false, requestToSend = true)
+            ),
+            serial.controlLineStates
+        )
+
+        tunnel.emit(TunnelEvent.SignalReceived(dataTerminalReady = true, requestToSend = false))
+        advanceUntilIdle()
+
+        assertEquals(
+            ControlLineState(dataTerminalReady = true, requestToSend = false),
+            serial.controlLineStates[2]
+        )
+
+        runtime.disconnectAndAwait()
     }
 
     @Test

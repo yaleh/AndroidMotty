@@ -691,6 +691,13 @@ class MonitorSessionRuntime(
                         recordTunnelInbound(event.bytes.size, "Tunnel -> serial ${event.bytes.size} B")
                     }
 
+                    is TunnelEvent.SignalReceived -> {
+                        connection.setControlLines(
+                            dataTerminalReady = event.dataTerminalReady,
+                            requestToSend = event.requestToSend
+                        )
+                    }
+
                     is TunnelEvent.Closed -> {
                         state = state.copy(
                             tunnelDiagnostics = state.tunnelDiagnostics.copy(
