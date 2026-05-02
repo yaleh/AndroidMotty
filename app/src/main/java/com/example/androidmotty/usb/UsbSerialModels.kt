@@ -76,7 +76,7 @@ data class MonitorSessionState(
     val connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
     val owner: SessionOwner = SessionOwner.None,
     val logs: List<String> = emptyList(),
-    val monitorLineEnding: MonitorLineEnding = MonitorLineEnding.CRLF,
+    val monitorLineEnding: MonitorLineEnding = MonitorLineEnding.LF,
     val canSendMonitorInput: Boolean = false,
     val lastMonitorSendError: String? = null,
     val flashProgress: FlashProgress? = null,
