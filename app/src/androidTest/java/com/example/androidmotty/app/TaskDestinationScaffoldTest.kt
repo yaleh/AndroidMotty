@@ -1,9 +1,7 @@
 package com.example.androidmotty.app
 
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -19,7 +17,7 @@ import org.junit.Test
 
 class TaskDestinationScaffoldTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = HostedComposeTestRule()
 
     @Test
     fun scaffoldExposesPeerTaskNavigationAndSettingsEntry() {

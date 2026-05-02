@@ -22,6 +22,7 @@ data class ProjectPackageDto(
 data class FirmwareDto(
     val name: String,
     val file: String,
+    val downloadFile: String? = null,
     val addr: String?,
     val sizeBytes: Long? = null,
     val modifiedAt: String? = null,

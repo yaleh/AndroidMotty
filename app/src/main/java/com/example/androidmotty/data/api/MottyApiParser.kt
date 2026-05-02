@@ -50,6 +50,7 @@ object MottyApiParser {
                     FirmwareDto(
                         name = item.getString("name"),
                         file = item.getString("file"),
+                        downloadFile = item.optString("download_file").takeIf { !item.isNull("download_file") },
                         addr = item.optString("addr").takeIf { !item.isNull("addr") },
                         sizeBytes = item.optLong("size_bytes").takeIf { !item.isNull("size_bytes") },
                         modifiedAt = item.optString("modified_at").takeIf { !item.isNull("modified_at") },

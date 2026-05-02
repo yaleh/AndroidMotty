@@ -4,9 +4,7 @@
     <application>
         <activity
             android:name=".app.ComposeTestHostActivity"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true" />
+            android:exported="false" />
 
         <activity android:name="com.example.androidmotty.MainActivity">
             <intent-filter>

@@ -36,6 +36,7 @@ class ProjectRepositoryTest {
                                 FirmwareDto(
                                     name = "Application",
                                     file = "webesp_bl616.bin",
+                                    downloadFile = "profiles/webesp_bl616.bin",
                                     addr = "0x010000",
                                     sizeBytes = 65_536,
                                     modifiedAt = "2026-04-24T03:04:07Z",
@@ -70,6 +71,7 @@ class ProjectRepositoryTest {
                     ProjectFirmwareSummary(
                         name = "Application",
                         file = "webesp_bl616.bin",
+                        downloadFile = "profiles/webesp_bl616.bin",
                         addr = "0x010000",
                         sizeBytes = 65_536,
                         modifiedAt = "2026-04-24T03:04:07Z",

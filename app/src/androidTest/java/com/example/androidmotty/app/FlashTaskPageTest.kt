@@ -1,11 +1,11 @@
 package com.example.androidmotty.app
 
-import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.example.androidmotty.ui.theme.AndroidMottyTheme
 import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
@@ -32,7 +33,7 @@ import org.junit.Test
 
 class FlashTaskPageTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = HostedComposeTestRule()
 
     private var destructiveColor: Color = Color.Unspecified
 
@@ -631,27 +632,29 @@ class FlashTaskPageTest {
     fun flashCancelActionUsesDestructiveColor() {
         composeRule.setContent {
             AndroidMottyTheme {
-                destructiveColor = androidx.compose.material3.MaterialTheme.colorScheme.error
-                FlashTaskPage(
-                    devices = listOf(testDevice()),
-                    endpointLabel = "https://api.motty.local:8443",
-                    projectState = ProjectListUiState(
-                        isLoading = false,
-                        projects = listOf(testProject())
-                    ),
-                    selectedProjectId = "webesp",
-                    flashProgress = FlashProgress(phase = "write", percent = 62, detail = "0x2300"),
-                    errorMessage = null,
-                    lockedMessage = null,
-                    onRefresh = {},
-                    onRefreshProjects = {},
-                    onStartFlash = {},
-                    onCancelFlash = {},
-                    onSelectProject = {},
-                    owner = SessionOwner.Flash,
-                    connectionState = MonitorConnectionState.Flashing,
-                    selectedDeviceId = "usb0"
-                )
+                Box(Modifier.navigationBarsPadding()) {
+                    destructiveColor = androidx.compose.material3.MaterialTheme.colorScheme.error
+                    FlashTaskPage(
+                        devices = listOf(testDevice()),
+                        endpointLabel = "https://api.motty.local:8443",
+                        projectState = ProjectListUiState(
+                            isLoading = false,
+                            projects = listOf(testProject())
+                        ),
+                        selectedProjectId = "webesp",
+                        flashProgress = FlashProgress(phase = "write", percent = 62, detail = "0x2300"),
+                        errorMessage = null,
+                        lockedMessage = null,
+                        onRefresh = {},
+                        onRefreshProjects = {},
+                        onStartFlash = {},
+                        onCancelFlash = {},
+                        onSelectProject = {},
+                        owner = SessionOwner.Flash,
+                        connectionState = MonitorConnectionState.Flashing,
+                        selectedDeviceId = "usb0"
+                    )
+                }
             }
         }
 

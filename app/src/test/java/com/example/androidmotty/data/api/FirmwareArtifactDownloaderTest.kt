@@ -70,6 +70,54 @@ class FirmwareArtifactDownloaderTest {
     }
 
     @Test
+    fun `download prefers download_file when present`() = runTest {
+        val fetcher = FakeBinaryAssetFetcher(
+            mapOf(
+                "http://192.168.3.246:8765/firmware/webesp/esp32-generic/webesp.ino.bin" to byteArrayOf(0x11, 0x22)
+            )
+        )
+        val cache = InMemoryBinaryAssetCache()
+        val downloader = FirmwareArtifactDownloader(fetcher, cache)
+        val project = ProjectDto(
+            id = "webesp",
+            name = "webesp",
+            chip = "esp32",
+            family = "espressif",
+            erase = "segment",
+            baudRate = 115_200,
+            revision = "rev-a",
+            flashConfig = null,
+            packageInfo = ProjectPackageDto(
+                available = true,
+                filename = "webesp-firmware.zip",
+                reason = ""
+            ),
+            firmware = listOf(
+                FirmwareDto(
+                    name = "Application",
+                    file = "webesp.ino.bin",
+                    downloadFile = "esp32-generic/webesp.ino.bin",
+                    addr = "0x10000",
+                    sha256 = "app-sha"
+                )
+            )
+        )
+
+        val assets = downloader.download("http://192.168.3.246:8765", project)
+
+        assertEquals(
+            listOf("http://192.168.3.246:8765/firmware/webesp/esp32-generic/webesp.ino.bin"),
+            fetcher.requests
+        )
+        assertArrayEquals(
+            byteArrayOf(0x11, 0x22),
+            cache.entries["firmware/${serverCacheToken("http://192.168.3.246:8765")}/webesp/esp32-generic/webesp.ino.bin/app-sha"]
+        )
+        assertEquals("Application", assets.segments.single().name)
+        assertEquals(0x10000, assets.segments.single().addr)
+    }
+
+    @Test
     fun `download never uses project package endpoint for flash execution assets`() = runTest {
         val fetcher = FakeBinaryAssetFetcher(
             mapOf(
@@ -106,6 +154,55 @@ class FirmwareArtifactDownloaderTest {
                 "http://192.168.3.246:8765/firmware/webesp/app.bin",
                 "http://192.168.3.246:8765/sdk/flash_para/bl616"
             ),
+            fetcher.requests
+        )
+    }
+
+    @Test
+    fun `cached source preserves download_file when adapting project summaries`() = runTest {
+        val fetcher = FakeBinaryAssetFetcher(
+            mapOf("http://192.168.3.246:8765/firmware/webesp/esp32-generic/webesp.ino.bin" to byteArrayOf(0x31))
+        )
+        val downloader = FirmwareArtifactDownloader(fetcher, InMemoryBinaryAssetCache())
+        val source = CachedFirmwareArtifactSource(downloader)
+
+        val assets = source.download(
+            "http://192.168.3.246:8765",
+            com.example.androidmotty.feature.projects.ProjectSummary(
+                id = "webesp",
+                name = "webesp",
+                chip = "esp32",
+                family = "espressif",
+                erase = "segment",
+                baudRate = 115_200,
+                revision = "rev-a",
+                flashConfig = null,
+                packageInfo = com.example.androidmotty.feature.projects.ProjectPackageSummary(
+                    available = true,
+                    filename = "webesp-firmware.zip",
+                    reason = ""
+                ),
+                isFlashReady = true,
+                firmware = listOf(
+                    com.example.androidmotty.feature.projects.ProjectFirmwareSummary(
+                        name = "Application",
+                        file = "webesp.ino.bin",
+                        downloadFile = "esp32-generic/webesp.ino.bin",
+                        addr = "0x10000",
+                        sizeBytes = null,
+                        modifiedAt = null,
+                        sha256 = "app-sha"
+                    )
+                ),
+                firmwareCount = 1
+            )
+        )
+
+        assertEquals(1, assets.segments.size)
+        assertEquals("Application", assets.segments.single().name)
+        assertEquals(0x10000, assets.segments.single().addr)
+        assertEquals(
+            listOf("http://192.168.3.246:8765/firmware/webesp/esp32-generic/webesp.ino.bin"),
             fetcher.requests
         )
     }

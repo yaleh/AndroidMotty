@@ -36,6 +36,7 @@ class ProjectRepository(
                     ProjectFirmwareSummary(
                         name = firmware.name,
                         file = firmware.file,
+                        downloadFile = firmware.downloadFile,
                         addr = firmware.addr,
                         sizeBytes = firmware.sizeBytes,
                         modifiedAt = firmware.modifiedAt,

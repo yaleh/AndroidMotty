@@ -1,6 +1,5 @@
 package com.example.androidmotty.app
 
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -9,8 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.example.androidmotty.feature.projects.ProjectListUiState
@@ -23,7 +22,7 @@ import org.junit.Test
 
 class TaskPageStateIsolationTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = HostedComposeTestRule()
 
     @Test
     fun tunnelAndFlashKeepSelectedDeviceStateLocalToTheirOwnPages() {
@@ -84,14 +83,18 @@ class TaskPageStateIsolationTest {
             }
         }
 
+        // Device selector is collapsed when no device is selected — open it first.
+        composeRule.onNodeWithTag("tunnel_device_selector").performClick()
         composeRule.onNodeWithText("Debug Probe B").performClick()
-        assertTrue(composeRule.onAllNodesWithText("Debug Probe B").fetchSemanticsNodes().isNotEmpty())
+        // After selection the header shows "VID:PID DisplayName" (e.g. "1234:5678 Debug Probe B").
+        assertTrue(composeRule.onAllNodesWithText("Debug Probe B", substring = true).fetchSemanticsNodes().isNotEmpty())
 
         composeRule.onNodeWithText("Show flash").performClick()
+        composeRule.onNodeWithTag("flash_device_selector").performClick()
         composeRule.onNodeWithText("Debug Probe A").performClick()
-        assertTrue(composeRule.onAllNodesWithText("Debug Probe A").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Debug Probe A", substring = true).fetchSemanticsNodes().isNotEmpty())
 
         composeRule.onNodeWithText("Show tunnel").performClick()
-        assertTrue(composeRule.onAllNodesWithText("Debug Probe B").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Debug Probe B", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 }

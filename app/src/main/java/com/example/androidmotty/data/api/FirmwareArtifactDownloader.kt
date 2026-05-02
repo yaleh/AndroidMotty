@@ -43,8 +43,9 @@ class FirmwareArtifactDownloader(
         val serverToken = serverCacheToken(normalizedBaseUrl)
         val family = project.family ?: inferFlashFamily(project.chip)
         val segments = project.firmware.map { firmware ->
+            val downloadPath = firmware.downloadPath()
             val cacheKey = firmwareCacheKey(serverToken, project, firmware)
-            val assetPath = "firmware/${project.id}/${firmware.file}"
+            val assetPath = "firmware/${project.id}/$downloadPath"
             val bytes = cache.read(cacheKey) ?: fetcher.fetch("$normalizedBaseUrl/$assetPath").also {
                 cache.write(cacheKey, it)
             }
@@ -96,8 +97,10 @@ internal fun serverCacheToken(baseUrl: String): String {
 
 internal fun firmwareCacheKey(serverToken: String, project: ProjectDto, firmware: FirmwareDto): String {
     val identity = firmware.sha256 ?: project.revision ?: "unversioned"
-    return "firmware/$serverToken/${project.id}/${firmware.file}/$identity"
+    return "firmware/$serverToken/${project.id}/${firmware.downloadPath()}/$identity"
 }
+
+private fun FirmwareDto.downloadPath(): String = downloadFile ?: file
 
 internal fun flashParaCacheKey(serverToken: String, chip: String): String {
     return "sdk/flash_para/$serverToken/$chip"
@@ -131,6 +134,7 @@ class CachedFirmwareArtifactSource(
                 FirmwareDto(
                     name = firmware.name,
                     file = firmware.file,
+                    downloadFile = firmware.downloadFile,
                     addr = firmware.addr,
                     sizeBytes = firmware.sizeBytes,
                     modifiedAt = firmware.modifiedAt,

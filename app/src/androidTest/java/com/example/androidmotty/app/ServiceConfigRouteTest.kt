@@ -2,7 +2,6 @@ package com.example.androidmotty.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,7 +16,7 @@ import org.junit.Test
 
 class ServiceConfigRouteTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = HostedComposeTestRule()
 
     @Test
     fun serviceConfigRouteShowsDefaultHintAndRecentEndpoints() {
@@ -102,7 +101,7 @@ class ServiceConfigRouteTest {
             }
         }
 
-        composeRule.onNodeWithText("SETTINGS").assertIsDisplayed()
+        composeRule.onNodeWithTag("task_content_host").assertIsDisplayed()
         composeRule.onNodeWithText("Service endpoint").assertIsDisplayed()
         composeRule.onNodeWithTag("service_config_route").assertIsDisplayed()
     }

@@ -1,8 +1,6 @@
 package com.example.androidmotty.app
 
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import com.example.androidmotty.feature.projects.ProjectListUiState
@@ -15,7 +13,7 @@ import org.junit.Test
 
 class FlashTaskEmptyStateTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = HostedComposeTestRule()
 
     @Test
     fun flashPageShowsNoProjectAvailableStateWhenListIsEmpty() {

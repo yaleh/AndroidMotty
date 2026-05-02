@@ -17,3 +17,6 @@ local.properties
 /.codex-artifacts/
 /.playwright-mcp/
 /artifacts/
+/.agents/
+/logs/
+/esptool-js-bundle.js

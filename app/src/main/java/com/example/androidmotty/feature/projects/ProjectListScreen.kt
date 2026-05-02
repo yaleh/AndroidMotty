@@ -56,6 +56,7 @@ data class ProjectFlashConfigSummary(
 data class ProjectFirmwareSummary(
     val name: String,
     val file: String,
+    val downloadFile: String? = null,
     val addr: String?,
     val sizeBytes: Long? = null,
     val modifiedAt: String? = null,

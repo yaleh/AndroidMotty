@@ -197,6 +197,13 @@ zip 根目录固定包含：
 
 ## `GET /firmware/{project_id}/{filename}`
 
+### Client compatibility
+
+- `firmware[].file` is the display filename shown in project metadata.
+- `firmware[].download_file` is the real download path relative to the project's `build/` root.
+- Android clients should request `download_file` when present and fall back to `file` when it is absent.
+- The server should resolve the current project's projected firmware entry first, then fall back to `<project_root>/build/{filename}` for backward compatibility.
+
 下载某个项目的固件文件。
 
 ### 成功响应

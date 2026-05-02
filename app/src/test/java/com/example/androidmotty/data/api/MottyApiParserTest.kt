@@ -114,4 +114,38 @@ class MottyApiParserTest {
         assertEquals("dio", project.flashConfig?.flashMode)
         assertEquals("40m", project.flashConfig?.flashFreq)
     }
+
+    @Test
+    fun `parse firmware download_file when present`() {
+        val response = """
+            [
+              {
+                "id": "webesp",
+                "name": "webesp",
+                "chip": "esp32",
+                "family": "espressif",
+                "erase": "segment",
+                "baud_rate": 115200,
+                "package": {
+                  "available": true,
+                  "filename": "webesp-firmware.zip",
+                  "reason": ""
+                },
+                "firmware": [
+                  {
+                    "name": "Application",
+                    "file": "webesp.ino.bin",
+                    "download_file": "esp32-generic/webesp.ino.bin",
+                    "addr": "0x10000"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val firmware = MottyApiParser.parseProjects(response).single().firmware.single()
+
+        assertEquals("webesp.ino.bin", firmware.file)
+        assertEquals("esp32-generic/webesp.ino.bin", firmware.downloadFile)
+    }
 }
