@@ -1,7 +1,9 @@
 package com.example.androidmotty.app
 
 import com.example.androidmotty.app.navigation.AppDestination
-import com.example.androidmotty.app.task.*
+import com.example.androidmotty.app.shell.TaskDestinationScaffold
+import com.example.androidmotty.app.shell.TaskPlaceholder
+import com.example.androidmotty.app.task.TaskPrimaryButton
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag

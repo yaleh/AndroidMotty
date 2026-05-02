@@ -1,6 +1,8 @@
 package com.example.androidmotty.app
 
 import com.example.androidmotty.app.navigation.AppDestination
+import com.example.androidmotty.app.shell.ServiceConfigRoute
+import com.example.androidmotty.app.shell.TaskDestinationScaffold
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag

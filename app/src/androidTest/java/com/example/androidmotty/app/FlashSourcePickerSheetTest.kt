@@ -2,6 +2,7 @@ package com.example.androidmotty.app
 
 import com.example.androidmotty.app.debug.ComposeTestHostActivity
 import com.example.androidmotty.app.flash.FlashProjectSelection
+import com.example.androidmotty.app.shell.FlashSourcePickerContent
 import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
