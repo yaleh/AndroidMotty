@@ -1299,6 +1299,7 @@ private fun String.toMonitorLineEndingOrNull(): MonitorLineEnding? {
     return when (uppercase()) {
         MonitorLineEnding.None.name.uppercase() -> MonitorLineEnding.None
         MonitorLineEnding.LF.name.uppercase() -> MonitorLineEnding.LF
+        MonitorLineEnding.CR.name.uppercase() -> MonitorLineEnding.CR
         MonitorLineEnding.CRLF.name.uppercase() -> MonitorLineEnding.CRLF
         else -> null
     }

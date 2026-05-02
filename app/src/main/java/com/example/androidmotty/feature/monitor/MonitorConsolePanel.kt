@@ -292,7 +292,8 @@ private fun MonitorInputSection(
 internal fun nextMonitorLineEnding(current: MonitorLineEnding): MonitorLineEnding {
     return when (current) {
         MonitorLineEnding.None -> MonitorLineEnding.LF
-        MonitorLineEnding.LF -> MonitorLineEnding.CRLF
+        MonitorLineEnding.LF -> MonitorLineEnding.CR
+        MonitorLineEnding.CR -> MonitorLineEnding.CRLF
         MonitorLineEnding.CRLF -> MonitorLineEnding.None
     }
 }
