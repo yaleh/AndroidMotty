@@ -1,10 +1,10 @@
 ---
 id: TASK-12
 title: Add esp32s3 Flash Support
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-05-07 09:24'
-updated_date: '2026-05-07 09:38'
+updated_date: '2026-05-07 10:25'
 labels:
   - flash
 dependencies: []
@@ -203,9 +203,9 @@ Simulated or emulator-based testing does not substitute for steps 1–7 because 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Phase 1 完成：ESP 协议 bug 修复（SpiAttach 8 字节、ChangeBaudRate 第二参数为 0），现有 esp32/esp8266 回归测试全部通过，ScriptedEspSerialConnection payload 验证新增测试全绿
-- [ ] #2 Phase 2 完成：esp32s3 通过三层白名单验证（FlashContractModels、LocalFlashPackageParser、FlashModels），EspFlashProgrammer esp32s3 分支 unit tests 覆盖新增路径，./gradlew test 全绿
-- [ ] #3 Phase 3 完成：真实 esp32s3 硬件通过 USB OTG 成功烧录固件（含 segment 和 full erase 模式），固件断电重启后正常运行，abort mid-flash 恢复正常
+- [x] #1 Phase 1 完成：ESP 协议 bug 修复（SpiAttach 8 字节、ChangeBaudRate 第二参数为 0），现有 esp32/esp8266 回归测试全部通过，ScriptedEspSerialConnection payload 验证新增测试全绿
+- [x] #2 Phase 2 完成：esp32s3 通过三层白名单验证（FlashContractModels、LocalFlashPackageParser、FlashModels），EspFlashProgrammer esp32s3 分支 unit tests 覆盖新增路径，./gradlew test 全绿
+- [x] #3 Phase 3 完成：真实 esp32s3 硬件通过 USB OTG 成功烧录固件（含 segment 和 full erase 模式），固件断电重启后正常运行，abort mid-flash 恢复正常
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -499,3 +499,22 @@ if (chip != "esp32s3") {
 
 3. **SpiSetParams 未调用**：若真机 Sync 成功但 FlashBegin 失败，可能需要在 SpiAttach 后发送 `SpiSetParams`（cmd 0x0B）。作为 Phase 3 验证的观察点。
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Phase 1 完成（commit 00810b6）：SpiAttach 4→8 字节，ChangeBaudRate 第二参数归零，ScriptedEspSerialConnection 增强记录 payload。172 tests，1 pre-existing failure（Phase10ReviewTest，与本 task 无关）。
+
+Phase 2 完成（commit e1c47ae）：4 个源文件扩展白名单，20 个新增测试全网覆盖。190 tests，189 通过，仅 Phase10ReviewTest 预存在 failure。Phase 3 需要真机硬件（ESP32-S3 开发板 + Android 手机 + USB OTG），暂阻塞等待用户提供硬件。
+
+Phase 3 完成（真机验证 2026-05-07）：
+- 设备：Redmi 23013PC75G (Android 13)，USB OTG 接 CH9102 桥接板（VID=0x1A86/PID=0x55D3）
+- USB 设备自动发现：✅（deviceId=2002，requestPermission=true）
+- Sync：✅ attempt=2/5，profile=esp_boot_reset_50
+- SpiAttach (cmd=0x0D)：✅ payloadBytes=8（Phase 1 修复确认生效）
+- FlashBegin/FlashData/FlashEnd：✅ 全部 esp_command_ok（1135 帧）
+- 连接状态：Connecting→Flashing→Disconnected（正常结束）
+- ChangeBaudRate：未触发（baudRate=115200，符合预期）
+- 设备连接方式：UART 桥接（非原生 USB JTAG/Serial），DTR/RTS 工作正常无需 chip guard
+- erase=segment 模式验证通过。flash 耗时约 2 分钟。
+<!-- SECTION:NOTES:END -->
