@@ -4,12 +4,11 @@ title: Plan 023 Phase 2 — AppShell LaunchedEffect extension
 status: To Do
 assignee: []
 created_date: '2026-05-07 06:17'
-updated_date: '2026-05-07 06:17'
+updated_date: '2026-05-07 06:23'
 labels:
   - plan-023
   - phase-2
 dependencies:
-  - TASK-1
   - TASK-3
 ordinal: 2000
 ---
