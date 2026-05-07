@@ -27,7 +27,7 @@ Motty 浏览器前端的 Tunnel 页面已具备两个信息区域，AndroidMotty
 
 1. 在 Tunnel 页面新增 **Session Info 面板**，展示 Tunnel ID、Link Path、Slave Path、Created At、State
 2. 在 Tunnel 页面新增可滚动的 **Event Log 面板**，替换当前 `TunnelStatusPanel` 中的两行静态状态文字
-3. Session Info 面板每个字段提供**单字段复制**入口；面板整体提供**一键复制全部**，输出格式化纯文本
+3. Session Info 面板提供**一键复制全部**，输出格式化纯文本（不提供单字段 copy icon，与 Design Section 5 保持一致）
 4. Event Log 面板提供**一键复制全部**，将可见事件输出为带时间戳的纯文本；并提供 **Clear** 清空按钮
 5. 扩展 `TunnelSessionDto` 解析 `link_path`、`slave_path`、`created_at`
 
@@ -116,17 +116,18 @@ data class MonitorSessionState(
 | 触发点 | 事件 level | 消息示例 |
 |--------|-----------|---------|
 | `createTunnel` 成功，`activeTunnelId` 赋值 | INFO | `"Session created: abc123def456"` |
-| WebSocket open（`TunnelEvent.OPEN`） | INFO | `"Tunnel connected"` |
-| WebSocket close 正常 | INFO | `"Tunnel closed (↓1234B ↑567B)"` |
-| WebSocket close 异常（`lastError`） | ERROR | `"Tunnel error: <message>"` |
+| WebSocket open（`TunnelEvent.Opened`） | INFO | `"Tunnel connected"` |
+| WebSocket close 正常（`TunnelEvent.Closed`） | INFO | `"Tunnel closed (↓1234B ↑567B)"` |
+| WebSocket close 异常（`TunnelEvent.Failure`） | ERROR | `"Tunnel error: <message>"` |
 | 进入 `ReconnectingTunnel` 状态 | WARN | `"Reconnecting tunnel..."` |
-| `deleteTunnel` 调用 | INFO | `"Session released"` |
+| `deleteTunnel` 调用（`stopSession()` 内） | INFO | `"Session released"` |
 
-**信号事件**（解析 `TunnelEvent.SIGNAL`，即 WS `0x01` 帧）：
+**信号事件**（解析 `TunnelEvent.SignalReceived`，即 WS `0x01` 帧）：
 
 ```kotlin
-// MonitorSessionRuntime.bridgeTunnel() 中处理 TunnelEvent.Signal:
-val signalMsg = "DTR=${if (dtr) 1 else 0} RTS=${if (rts) 1 else 0}"
+// MonitorSessionRuntime.bridgeTunnel() 中处理 TunnelEvent.SignalReceived:
+// 实际代码中变量名为 event.dataTerminalReady / event.requestToSend
+val signalMsg = "DTR=${if (event.dataTerminalReady) 1 else 0} RTS=${if (event.requestToSend) 1 else 0}"
 appendTunnelEvent(TunnelEventEntry.Level.INFO, signalMsg)
 ```
 
@@ -145,13 +146,20 @@ private fun appendTunnelEvent(level: TunnelEventEntry.Level, message: String) {
 
 `tunnelSession` 的赋值和清空：
 
-```kotlin
-// connectTunnelSocket 成功后：
-state = state.copy(tunnelSession = session)   // session: TunnelSessionDto
+`connectTunnelSocket()` 目前返回 `TunnelConnection?`，而 `TunnelSessionDto` 是在其内部通过 `mottyApi.createTunnel(baseUrl)` 获取的局部变量，并未向外暴露。需要将 `connectTunnelSocket` 改为返回 `Pair<TunnelSessionDto, TunnelConnection>?`（或将赋值内联到函数内），才能在调用点拿到 session 并更新 state：
 
-// tearDownActiveSession 时：
+```kotlin
+// connectTunnelSocket 内部，createTunnel 成功后：
+val session = mottyApi.createTunnel(baseUrl)   // TunnelSessionDto
+activeTunnelId = session.tunnelId
+state = state.copy(tunnelSession = session)    // 在此处赋值
+val connection = tunnelClient.connect(buildTunnelWsUrl(baseUrl, session.wsUrl))
+
+// stopSession() 中（已是清空 activeTunnelId 和调用 deleteTunnel 的位置）：
 state = state.copy(tunnelSession = null)
 ```
+
+注意：`tearDownActiveSession` 在现有代码中不存在，实际清空点是 `stopSession()`（private suspend fun），以及 `runTunnelSession` 的正常退出路径（已将 `tunnelDiagnostics` 清空的 `state.copy` 处，需同步清空 `tunnelSession`）。
 
 ### 5. UI：`TunnelInfoPanel` composable
 
@@ -237,9 +245,10 @@ state = state.copy(tunnelSession = null)
 | `data/api/TunnelSessionDto.kt` | 新增 `linkPath`、`slavePath`、`createdAt` 字段 |
 | `data/api/MottyApiParser.kt` | `parseTunnelSession()` 补充三字段解析 |
 | `usb/UsbSerialModels.kt` | 新增 `TunnelEventEntry`；`TunnelDiagnostics` 以 `events` 替换 `lastEvent`/`lastError`；`MonitorSessionState` 新增 `tunnelSession` |
-| `usb/MonitorSessionRuntime.kt` | 新增 `appendTunnelEvent()`、`clearTunnelEvents()`；生命周期节点发射事件；信号帧解析追加事件；`tunnelSession` 赋值/清空 |
+| `usb/MonitorSessionRuntime.kt` | 修改 `connectTunnelSocket` 签名以暴露 `TunnelSessionDto`；新增 `appendTunnelEvent()`、`clearTunnelEvents()`；生命周期节点发射事件；信号帧解析追加事件；`tunnelSession` 赋值/清空（在 `connectTunnelSocket` 内及 `stopSession()` 中） |
 | `app/task/TaskPages.kt` | `TunnelTaskPage` 新增 `tunnelSession` 和 `onClearTunnelEvents` 参数；插入 `TunnelInfoPanel`；重建 `TunnelStatusPanel` |
-| `app/shell/AppShell.kt` | 注入 `tunnelSession`、`onClearTunnelEvents` 到 `TunnelTaskPage` |
+| `app/shell/AppShell.kt` | 注入 `tunnelSession`、`onClearTunnelEvents` 到 `TunnelTaskPage`；更新 `LaunchedEffect(runtimeState.tunnelDiagnostics)` 块（原本读取 `diagnostics.lastEvent`/`diagnostics.lastError` 传给 `DebugDiagnostics.updateTunnelState`，字段删除后需同步修改）；更新 `prototypeTunnelReviewState()` 中的 `TunnelDiagnostics` 构造（原用 `lastEvent`/`lastError` 具名参数，字段删除后需改用 `events` 列表） |
+| `app/debug/DebugDiagnostics.kt` | `updateTunnelState` 签名移除 `lastEvent`/`lastError` 参数（或改为接收最新事件文本），与 `TunnelDiagnostics.events` 对齐 |
 | 测试文件 | 见下方测试范围 |
 
 ---
@@ -251,10 +260,11 @@ state = state.copy(tunnelSession = null)
 - `parseTunnelSession` 在字段缺失时降级为默认值
 
 **单元测试（`MonitorSessionRuntimeTest.kt`）：**
+- **现有测试需更新**：第 119-120 行断言 `tunnelDiagnostics.lastEvent`、`tunnelDiagnostics.lastError`；第 209-210 行同理。字段移除后这些断言需改为检查 `events.last().message` 和 `events.last().level`。
 - 连接成功后 `tunnelSession` 填充正确
 - 断开后 `tunnelSession` 清空
 - 连接、断开、重连各自追加正确的 `TunnelEventEntry`（level、message 前缀）
-- 信号帧（`0x01` DTR/RTS）正确追加 INFO 事件
+- 信号帧（`0x01` DTR/RTS）正确追加 INFO 事件（通过 `TunnelEvent.SignalReceived`，字段名 `dataTerminalReady`/`requestToSend`）
 - 超过 200 条时 FIFO 丢弃，list 大小不超过 200
 - `clearTunnelEvents()` 清空 events 列表
 
@@ -272,7 +282,7 @@ state = state.copy(tunnelSession = null)
 
 `lastEvent`/`lastError` 是两个最新状态的快照，当前 `TunnelStatusPanel` 对其的依赖会随本次改动消失。完全替换（而非在 list 之外保留两个字段）可以避免双重维护，任何需要"最新事件"的场景取 `events.lastOrNull()` 即可。
 
-权衡：如果 `MonitorSessionRuntime` 外部有直接访问 `lastEvent`/`lastError` 的测试，需同步更新。当前 branch 下已确认没有公开暴露这两个字段的接口，风险可控。
+权衡：`MonitorSessionRuntimeTest.kt` 中已有直接断言 `tunnelDiagnostics.lastEvent`/`lastError` 的测试用例（第 119-120、209-210 行），需同步重写为检查 `events` 列表。此外 `AppShell.kt` 的 `DebugDiagnostics.updateTunnelState` 调用和 `prototypeTunnelReviewState()` 均引用这两个字段，均需一并更新（已列入受影响文件表格）。
 
 ### 事件列表上限 200
 
@@ -311,3 +321,102 @@ state = state.copy(tunnelSession = null)
 - UI 新增 `TunnelInfoPanel` + 重建 `TunnelStatusPanel`，约 120 行
 
 不引入新的 API 端点（无需轮询），不改变 session 生命周期语义，不依赖 Lock 管理。可独立实现和 merge，是当前 branch tunnel 接入工作的自然延伸。
+
+---
+
+## 架构师审查意见
+
+**审查日期：** 2026-05-07  
+**审查结论：** 发现 6 处错误/遗漏，已直接在文档中修正。方案整体可行，修正后可进入实现阶段。
+
+---
+
+### 问题 1（已修正）：`TunnelEvent` 类型名称错误
+
+**原文：** Section 4 表格引用 `TunnelEvent.OPEN`、`TunnelEvent.SIGNAL`、`TunnelEvent.CLOSED`
+
+**实际代码（`TunnelClient.kt`）：** `TunnelEvent` 是 `sealed interface`，成员为：
+- `TunnelEvent.Opened`（data object）
+- `TunnelEvent.SignalReceived(dataTerminalReady: Boolean, requestToSend: Boolean)`（data class）
+- `TunnelEvent.Closed(code: Int, reason: String?)`（data class）
+- `TunnelEvent.Failure(throwable: Throwable)`（data class）
+- `TunnelEvent.BytesReceived(bytes: ByteArray)`（data class）
+
+全大写的枚举常量形式不存在。信号帧字段名是 `dataTerminalReady`/`requestToSend`，不是简写 `dtr`/`rts`。已在正文中统一修正。
+
+---
+
+### 问题 2（已修正）：`tearDownActiveSession` 不存在
+
+**原文：** Section 4 代码注释 `// tearDownActiveSession 时：`
+
+**实际代码：** `MonitorSessionRuntime` 中无此函数。清空 `activeTunnelId`、调用 `deleteTunnel` 的逻辑位于 `stopSession()`（private suspend fun，第 751 行）。此外 `runTunnelSession` 正常退出分支（第 544-552 行）也执行 `TunnelDiagnostics()` 清空。`tunnelSession = null` 需在这两处同步写入。已在正文中修正。
+
+---
+
+### 问题 3（已修正）：`tunnelSession` 赋值位置需修改 `connectTunnelSocket` 签名
+
+**原文：** "在 `connectTunnelSocket` 成功后：`state = state.copy(tunnelSession = session)`"
+
+**实际代码：** `connectTunnelSocket()` 当前返回 `TunnelConnection?`。`TunnelSessionDto` 是该函数内部的局部变量（`val session = mottyApi.createTunnel(baseUrl)`），未向外暴露，调用点无法拿到它。
+
+**所需改动：** 将 `connectTunnelSocket` 的返回类型改为 `Pair<TunnelSessionDto, TunnelConnection>?`，或将 `state.copy(tunnelSession = ...)` 赋值内移到函数内部。已在正文 Section 4 补充说明，并在受影响文件表格中标注"修改 `connectTunnelSocket` 签名"。
+
+---
+
+### 问题 4（已修正）：`AppShell.kt` 中 `DebugDiagnostics.updateTunnelState` 调用未列入受影响文件
+
+**实际代码（`AppShell.kt` 第 411-421 行）：**
+```kotlin
+LaunchedEffect(runtimeState.tunnelDiagnostics) {
+    val diagnostics = runtimeState.tunnelDiagnostics
+    DebugDiagnostics.updateTunnelState(
+        ...
+        lastEvent = diagnostics.lastEvent,
+        lastError = diagnostics.lastError
+    )
+}
+```
+`DebugDiagnostics.updateTunnelState` 的签名包含 `lastEvent: String?` 和 `lastError: String?` 参数，移除 `TunnelDiagnostics` 的同名字段后，该调用将编译失败。
+
+**所需改动：** `DebugDiagnostics.updateTunnelState` 需同步修改（改为接收 `events: List<TunnelEventEntry>`，或仅取最新一条），`AppShell.kt` 的调用点需同步更新。已将两者均加入受影响文件表格。
+
+---
+
+### 问题 5（已修正）：`prototypeTunnelReviewState()` 编译失败
+
+**实际代码（`AppShell.kt` 第 1345-1351 行）：**
+```kotlin
+tunnelDiagnostics = TunnelDiagnostics(
+    inboundFrames = 4,
+    inboundBytes = 128,
+    outboundFrames = 3,
+    outboundBytes = 96,
+    lastEvent = "Tunnel bridge active",
+    lastError = "No tunnel error"
+)
+```
+移除 `lastEvent`/`lastError` 字段后，该具名参数调用编译失败。需改为构造带 `events` 列表的 `TunnelDiagnostics`。已列入受影响文件表格（`AppShell.kt` 条目）。
+
+---
+
+### 问题 6（已修正）：现有测试直接断言 `lastEvent`/`lastError` 字段
+
+**实际代码（`MonitorSessionRuntimeTest.kt`）：**
+- 第 119 行：`assertEquals("Tunnel -> serial 10 B", runtime.state.tunnelDiagnostics.lastEvent)`
+- 第 120 行：`assertEquals(null, runtime.state.tunnelDiagnostics.lastError)`
+- 第 209 行：`assertEquals("WebSocket failure", runtime.state.tunnelDiagnostics.lastEvent)`
+- 第 210 行：`assertEquals("ws stalled", runtime.state.tunnelDiagnostics.lastError)`
+
+原文 Tradeoffs 节称"已确认没有公开暴露这两个字段的接口"——此结论有误，测试文件已直接读取这两个字段。移除字段后这 4 个断言将编译失败，需改为检查 `events.last().message` 和 `events.last().level`。已在 Tradeoffs 节和测试范围节修正描述。
+
+---
+
+### 验证通过的关键点
+
+- **`TunnelSessionDto` 可安全持有为 `MonitorSessionState` 字段**：`TunnelSessionDto` 是纯 `data class`，字段均为不可变值类型（`String`、`Double`），符合 immutable 要求，在 `MonitorSessionState`（也是 data class）中以 `val tunnelSession: TunnelSessionDto? = null` 持有完全安全。
+- **`rememberSaveable` 用于折叠状态**：`Boolean` 是可序列化类型，`rememberSaveable { mutableStateOf(false) }` 在 Activity 重建时恢复展开/折叠状态，行为正确。`false` = 折叠（初始），`true` = 展开，语义清晰。
+- **`appendTunnelEvent` 的 FIFO 实现**：`current.drop(1) + entry` 在 Kotlin `List` 上为 O(n)，200 条上限下约 200 次对象创建，对诊断路径（非高频热路径）可接受。
+- **`TunnelTaskPage` 现有参数结构**：当前内层重载已有 9 个参数（不含 `showPrimaryAction`，含则 10 个），新增 `tunnelSession`、`onClearTunnelEvents` 后为 12 个，仍在 Compose 函数的合理范围内。
+- **`0x01` 信号帧解析位置**：由 `OkHttpTunnelClient.onMessage` 解析为 `TunnelEvent.SignalReceived`，在 `MonitorSessionRuntime.bridgeTunnel()` 的 `eventsJob` 中以 `is TunnelEvent.SignalReceived -> { ... }` 处理，追加事件日志的位置正确。
+- **Goals/Design 单字段复制矛盾**：Goals 原第 3 条写"提供单字段复制入口"，Design Section 5 写"不提供单字段 copy icon"，两者直接矛盾。本次审查裁定以 Design 为准（不提供单字段复制），Goals 已修正对齐。
