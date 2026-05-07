@@ -73,7 +73,7 @@ class FamilyAwareFlashProgrammerFactory(
     override fun create(family: String?, chip: String): FlashProgrammer {
         return when {
             family == "bouffalo" && (chip == "bl616" || chip == "bl618") -> bouffaloProgrammer
-            family == "espressif" && (chip == "esp32" || chip == "esp8266") -> espressifProgrammer
+            family == "espressif" && (chip == "esp32" || chip == "esp8266" || chip == "esp32s3") -> espressifProgrammer
             else -> error("Unsupported flash target: family=$family chip=$chip")
         }
     }

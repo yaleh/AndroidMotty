@@ -234,6 +234,59 @@ class LocalFlashPackageParserTest {
     }
 
     @Test
+    fun `parse accepts esp32s3 package`() {
+        val parsed = parser.parse(
+            packageName = "esp32s3-demo.zip",
+            bytes = buildPackageZip(
+                firmwareJson = """
+                    {
+                      "chip": "esp32s3",
+                      "name": "esp32s3-demo",
+                      "erase": "segment",
+                      "baud_rate": 921600,
+                      "firmware": [
+                        { "name": "Bootloader", "file": "bootloader.bin", "addr": "0x001000" },
+                        { "name": "Application", "file": "app.bin", "addr": "0x010000" }
+                      ]
+                    }
+                """.trimIndent(),
+                entries = mapOf(
+                    "bootloader.bin" to byteArrayOf(0x01, 0x02),
+                    "app.bin" to byteArrayOf(0x03, 0x04)
+                )
+            )
+        )
+
+        assertEquals("esp32s3", parsed.chip)
+        assertEquals("espressif", parsed.family)
+        assertEquals(null, parsed.assets.flashPara)
+    }
+
+    @Test
+    fun `parse rejects esp32c3 chip`() {
+        val failure = runCatching {
+            parser.parse(
+                packageName = "esp32c3-demo.zip",
+                bytes = buildPackageZip(
+                    firmwareJson = """
+                        {
+                          "chip": "esp32c3",
+                          "name": "esp32c3-demo",
+                          "firmware": [
+                            { "name": "Application", "file": "app.bin", "addr": "0x010000" }
+                          ]
+                        }
+                    """.trimIndent(),
+                    entries = mapOf("app.bin" to byteArrayOf(0x01, 0x02))
+                )
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is LocalFlashPackageException)
+        assertEquals("Unsupported chip: esp32c3", failure?.message)
+    }
+
+    @Test
     fun `parse rejects zip path traversal`() {
         val failure = runCatching {
             parser.parse(

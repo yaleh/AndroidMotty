@@ -151,6 +151,33 @@ class EspFlashProgrammerTest {
     }
 
     @Test
+    fun `flash esp32s3 performs sync spi attach and segment writes`() = runTest {
+        val connection = ScriptedEspSerialConnection()
+        val programmer = EspFlashProgrammer()
+
+        programmer.flash(
+            connection = connection,
+            assets = DownloadedFirmwareAssets(
+                projectId = "esp32s3-demo",
+                chip = "esp32s3",
+                family = "espressif",
+                segments = listOf(
+                    FirmwareSegmentAsset("Application", 0x10000, byteArrayOf(0x01, 0x02, 0x03))
+                )
+            ),
+            eraseMode = "segment",
+            baudRate = 921600,
+            emit = {}
+        )
+
+        assertTrue(connection.commands.contains(EspCommand.Sync))
+        assertTrue(connection.commands.contains(EspCommand.SpiAttach))
+        assertTrue(connection.commands.contains(EspCommand.FlashBegin))
+        assertTrue(connection.commands.contains(EspCommand.FlashData))
+        assertTrue(connection.commands.contains(EspCommand.FlashEnd))
+    }
+
+    @Test
     fun `abort stops flash session`() = runTest {
         val connection = ScriptedEspSerialConnection(timeoutBeforeResponse = true)
         val programmer = EspFlashProgrammer(syncAttempts = 1, syncTimeoutMs = 50)

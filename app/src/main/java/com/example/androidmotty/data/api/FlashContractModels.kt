@@ -15,7 +15,7 @@ data class FlashExecutionConfig(
 internal fun inferFlashFamily(chip: String): String? {
     return when (chip.lowercase()) {
         "bl616", "bl618" -> "bouffalo"
-        "esp32", "esp8266" -> "espressif"
+        "esp32", "esp8266", "esp32s3" -> "espressif"
         else -> null
     }
 }
@@ -27,7 +27,7 @@ internal fun isSupportedFlashTarget(
     val normalizedFamily = family ?: inferFlashFamily(chip) ?: return false
     return when (normalizedFamily) {
         "bouffalo" -> chip == "bl616" || chip == "bl618"
-        "espressif" -> chip == "esp32" || chip == "esp8266"
+        "espressif" -> chip == "esp32" || chip == "esp8266" || chip == "esp32s3"
         else -> false
     }
 }

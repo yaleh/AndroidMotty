@@ -161,7 +161,7 @@ class LocalFlashPackageParser(
     }
 
     private fun validateChip(chip: String) {
-        if (chip != "bl616" && chip != "bl618" && chip != "esp32" && chip != "esp8266") {
+        if (chip != "bl616" && chip != "bl618" && chip != "esp32" && chip != "esp8266" && chip != "esp32s3") {
             throw LocalFlashPackageException("Unsupported chip: $chip")
         }
     }
