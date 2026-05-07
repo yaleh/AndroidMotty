@@ -1,10 +1,10 @@
 project_name: "AndroidMotty"
 default_status: "To Do"
-statuses: ["To Do", "In Progress", "Done", "Blocked"]
+statuses: ["To Do", "In Progress", "Done", "Blocked", "Draft"]
 labels: []
 date_format: yyyy-mm-dd
 max_column_width: 20
-auto_open_browser: true
+auto_open_browser: false
 default_port: 6420
 remote_operations: true
 auto_commit: false
