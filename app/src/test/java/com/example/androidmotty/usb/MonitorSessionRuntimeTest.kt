@@ -8,6 +8,7 @@ import com.example.androidmotty.data.api.TunnelClient
 import com.example.androidmotty.data.api.TunnelConnection
 import com.example.androidmotty.data.api.TunnelEvent
 import com.example.androidmotty.data.api.TunnelSessionDto
+import com.example.androidmotty.usb.TunnelEventEntry
 import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
 import com.example.androidmotty.feature.projects.ProjectPackageSummary
 import com.example.androidmotty.feature.projects.ProjectSummary
@@ -20,6 +21,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -116,7 +119,9 @@ class MonitorSessionRuntimeTest {
         assertEquals("serial->ws".encodeToByteArray().size.toLong(), runtime.state.tunnelDiagnostics.outboundBytes)
         assertEquals(1, runtime.state.tunnelDiagnostics.inboundFrames)
         assertEquals("ws->serial".encodeToByteArray().size.toLong(), runtime.state.tunnelDiagnostics.inboundBytes)
-        assertTrue(runtime.state.tunnelDiagnostics.events.isEmpty())
+        // Byte frames do not append to the events list — only lifecycle events do
+        assertTrue(runtime.state.tunnelDiagnostics.events.none { it.message.startsWith("Serial ->") || it.message.startsWith("Tunnel ->") })
+        assertTrue(runtime.state.tunnelDiagnostics.events.any { it.level == TunnelEventEntry.Level.INFO })
         assertEquals(listOf(device), openedDevices)
 
         runtime.disconnectAndAwait()
@@ -205,7 +210,9 @@ class MonitorSessionRuntimeTest {
         runCurrent()
 
         assertEquals(MonitorConnectionState.ReconnectingTunnel, runtime.state.connectionState)
-        assertTrue(runtime.state.tunnelDiagnostics.events.isEmpty())
+        val lastEvent = runtime.state.tunnelDiagnostics.events.last()
+        assertEquals(TunnelEventEntry.Level.ERROR, lastEvent.level)
+        assertTrue(lastEvent.message.contains("ws stalled"))
         assertEquals("ws stalled", runtime.state.errorMessage)
 
         runtime.disconnectAndAwait()
@@ -886,6 +893,199 @@ class MonitorSessionRuntimeTest {
         assertEquals(1, mottyApi.deleteTunnelCalls.size)
         assertEquals("http://192.168.3.246:8765", mottyApi.deleteTunnelCalls.single().first)
         assertEquals("fake-id-1", mottyApi.deleteTunnelCalls.single().second)
+    }
+
+    @Test
+    fun `tunnel session is populated in state after connect`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Tunnel Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
+        val mottyApi = RecordingMottyApi()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(serial)
+            ),
+            tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = mottyApi,
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
+
+        assertNotNull(runtime.state.tunnelSession)
+        assertEquals("fake-id-1", runtime.state.tunnelSession?.tunnelId)
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `tunnel session is cleared in state after disconnect`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Tunnel Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(serial)
+            ),
+            tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = RecordingMottyApi(),
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
+        assertNotNull(runtime.state.tunnelSession)
+
+        runtime.disconnectAndAwait()
+        assertNull(runtime.state.tunnelSession)
+    }
+
+    @Test
+    fun `tunnel events record lifecycle transitions`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1", displayName = "Board", vendorId = 1, productId = 2, hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(listOf(device), permissionGranted = true, openedConnections = mutableListOf(serial)),
+            tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = RecordingMottyApi(),
+            runtimeScope = this, reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://host:8765", baudRate = 115200)
+        advanceUntilIdle()
+
+        val events = runtime.state.tunnelDiagnostics.events
+        assertTrue(events.isNotEmpty())
+        assertTrue(events.any { it.level == TunnelEventEntry.Level.INFO })
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `tunnel failure appends error event`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1", displayName = "Board", vendorId = 1, productId = 2, hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(listOf(device), permissionGranted = true, openedConnections = mutableListOf(serial)),
+            tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = RecordingMottyApi(),
+            runtimeScope = this, reconnectDelayMs = 60_000
+        )
+
+        runtime.connectTunnel(device, "http://host:8765", baudRate = 115200)
+        advanceUntilIdle()
+        tunnel.emit(TunnelEvent.Failure(IllegalStateException("ws dropped")))
+        runCurrent()
+
+        val last = runtime.state.tunnelDiagnostics.events.last()
+        assertEquals(TunnelEventEntry.Level.ERROR, last.level)
+        assertTrue(last.message.contains("ws dropped"))
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `events list drops oldest entry when capacity exceeds 200`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1", displayName = "Board", vendorId = 1, productId = 2, hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(listOf(device), permissionGranted = true, openedConnections = mutableListOf(serial)),
+            tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = RecordingMottyApi(),
+            runtimeScope = this, reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://host:8765", baudRate = 115200)
+        advanceUntilIdle()
+
+        // Emit 250 Failure events to push past capacity
+        repeat(250) {
+            tunnel.emit(TunnelEvent.Failure(IllegalStateException("err $it")))
+            runCurrent()
+        }
+
+        assertTrue(runtime.state.tunnelDiagnostics.events.size <= 200)
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `clearTunnelEvents empties the events list`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1", displayName = "Board", vendorId = 1, productId = 2, hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(listOf(device), permissionGranted = true, openedConnections = mutableListOf(serial)),
+            tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = RecordingMottyApi(),
+            runtimeScope = this, reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://host:8765", baudRate = 115200)
+        advanceUntilIdle()
+        assertTrue(runtime.state.tunnelDiagnostics.events.isNotEmpty())
+
+        runtime.clearTunnelEvents()
+        assertTrue(runtime.state.tunnelDiagnostics.events.isEmpty())
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `signal frame from tunnel appends DTR RTS event to events list`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1", displayName = "Board", vendorId = 1, productId = 2, hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        serial.enqueueTimeout()
+        val tunnel = FakeTunnelConnection()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(listOf(device), permissionGranted = true, openedConnections = mutableListOf(serial)),
+            tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = RecordingMottyApi(),
+            runtimeScope = this, reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://host:8765", baudRate = 115200)
+        advanceUntilIdle()
+
+        tunnel.emit(TunnelEvent.SignalReceived(dataTerminalReady = false, requestToSend = true))
+        advanceUntilIdle()
+
+        val signalEvent = runtime.state.tunnelDiagnostics.events.last { it.level == TunnelEventEntry.Level.INFO && it.message.startsWith("DTR=") }
+        assertEquals("DTR=0 RTS=1", signalEvent.message)
+
+        runtime.disconnectAndAwait()
     }
 
     @Test
