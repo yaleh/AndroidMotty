@@ -2,9 +2,12 @@ package com.example.androidmotty.usb
 
 import com.example.androidmotty.data.api.DownloadedFirmwareAssets
 import com.example.androidmotty.data.api.FirmwareSegmentAsset
+import com.example.androidmotty.data.api.MottyApi
+import com.example.androidmotty.data.api.ProjectDto
 import com.example.androidmotty.data.api.TunnelClient
 import com.example.androidmotty.data.api.TunnelConnection
 import com.example.androidmotty.data.api.TunnelEvent
+import com.example.androidmotty.data.api.TunnelSessionDto
 import com.example.androidmotty.feature.projects.ProjectFirmwareSummary
 import com.example.androidmotty.feature.projects.ProjectPackageSummary
 import com.example.androidmotty.feature.projects.ProjectSummary
@@ -48,6 +51,7 @@ class MonitorSessionRuntimeTest {
                 openedDevices = openedDevices
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -91,6 +95,7 @@ class MonitorSessionRuntimeTest {
                 openedDevices = openedDevices
             ),
             tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -142,6 +147,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(serial)
             ),
             tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -189,6 +195,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(serial)
             ),
             tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 60_000
         )
@@ -227,6 +234,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(firstSerial, secondSerial)
             ),
             tunnelClient = tunnelClient,
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -265,6 +273,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(connection)
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -296,6 +305,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(connection)
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -335,6 +345,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(serial)
             ),
             tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -368,6 +379,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(connection)
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -401,6 +413,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(connection)
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -443,6 +456,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(connection)
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -480,6 +494,7 @@ class MonitorSessionRuntimeTest {
                 openedDevices = openedDevices
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -514,6 +529,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(connection)
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -562,6 +578,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(firstSerial, secondSerial)
             ),
             tunnelClient = tunnelClient,
+            mottyApi = RecordingMottyApi(),
             runtimeScope = this,
             reconnectDelayMs = 0
         )
@@ -601,6 +618,7 @@ class MonitorSessionRuntimeTest {
                 openedDevices = openedDevices
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             firmwareArtifactSource = FakeFirmwareArtifactSource(),
             flashProgrammer = FakeFlashProgrammer(),
             runtimeScope = this,
@@ -644,6 +662,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(connection)
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             firmwareArtifactSource = artifactSource,
             flashProgrammer = programmer,
             runtimeScope = this,
@@ -688,6 +707,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(connection)
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             flashProgrammerFactory = MappingFlashProgrammerFactory(
                 mapOf(
                     "bouffalo" to bouffaloProgrammer,
@@ -735,6 +755,7 @@ class MonitorSessionRuntimeTest {
                 openedDevices = openedDevices
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             flashProgrammerFactory = MappingFlashProgrammerFactory(emptyMap()),
             runtimeScope = this,
             reconnectDelayMs = 0
@@ -761,6 +782,115 @@ class MonitorSessionRuntimeTest {
     }
 
     @Test
+    fun `connectTunnel creates server session before opening websocket`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Tunnel Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
+        val mottyApi = RecordingMottyApi()
+        val tunnelClient = FakeTunnelClient(tunnel)
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(serial)
+            ),
+            tunnelClient = tunnelClient,
+            mottyApi = mottyApi,
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
+
+        assertEquals(1, mottyApi.createTunnelCalls.size)
+        assertEquals("http://192.168.3.246:8765", mottyApi.createTunnelCalls.single())
+        assertEquals("ws://192.168.3.246:8765/tunnel/fake-id-1", tunnelClient.connectCalls.single())
+        assertEquals(MonitorConnectionState.Tunneling, runtime.state.connectionState)
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `connectTunnel reconnect creates a new server tunnel session`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Reconnect Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val firstSerial = FakeSerialConnection()
+        val secondSerial = FakeSerialConnection()
+        val firstTunnel = FakeTunnelConnection()
+        val secondTunnel = FakeTunnelConnection()
+        val mottyApi = RecordingMottyApi()
+        val tunnelClient = FakeTunnelClient(firstTunnel, secondTunnel)
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(firstSerial, secondSerial)
+            ),
+            tunnelClient = tunnelClient,
+            mottyApi = mottyApi,
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
+        firstTunnel.emit(TunnelEvent.Closed(1006, "link lost"))
+        advanceUntilIdle()
+
+        assertEquals(2, mottyApi.createTunnelCalls.size)
+        assertEquals(2, tunnelClient.connectCalls.size)
+        assertEquals("ws://192.168.3.246:8765/tunnel/fake-id-2", tunnelClient.connectCalls[1])
+        assertEquals(MonitorConnectionState.Tunneling, runtime.state.connectionState)
+
+        runtime.disconnectAndAwait()
+    }
+
+    @Test
+    fun `disconnectAndAwait releases server tunnel session`() = runTest {
+        val device = UsbSerialDevice(
+            deviceId = "usb-1",
+            displayName = "Tunnel Board",
+            vendorId = 1,
+            productId = 2,
+            hasPermission = true
+        )
+        val serial = FakeSerialConnection()
+        val tunnel = FakeTunnelConnection()
+        val mottyApi = RecordingMottyApi()
+        val runtime = MonitorSessionRuntime(
+            manager = FakeUsbSerialManager(
+                devices = listOf(device),
+                permissionGranted = true,
+                openedConnections = mutableListOf(serial)
+            ),
+            tunnelClient = FakeTunnelClient(tunnel),
+            mottyApi = mottyApi,
+            runtimeScope = this,
+            reconnectDelayMs = 0
+        )
+
+        runtime.connectTunnel(device, "http://192.168.3.246:8765", baudRate = 115200)
+        advanceUntilIdle()
+        runtime.disconnectAndAwait()
+
+        assertEquals(1, mottyApi.deleteTunnelCalls.size)
+        assertEquals("http://192.168.3.246:8765", mottyApi.deleteTunnelCalls.single().first)
+        assertEquals("fake-id-1", mottyApi.deleteTunnelCalls.single().second)
+    }
+
+    @Test
     fun `cancel flash aborts programmer and returns to disconnected`() = runTest {
         val device = UsbSerialDevice(
             deviceId = "usb-1",
@@ -778,6 +908,7 @@ class MonitorSessionRuntimeTest {
                 openedConnections = mutableListOf(connection)
             ),
             tunnelClient = FakeTunnelClient(),
+            mottyApi = RecordingMottyApi(),
             firmwareArtifactSource = FakeFirmwareArtifactSource(),
             flashProgrammer = programmer,
             runtimeScope = this,
@@ -866,9 +997,27 @@ private class FakeTunnelClient(vararg connections: FakeTunnelConnection) : Tunne
     private val queue = ArrayDeque(connections.toList())
     val connectCalls = mutableListOf<String>()
 
-    override suspend fun connect(baseUrl: String): TunnelConnection {
-        connectCalls += baseUrl
+    override suspend fun connect(wsUrl: String): TunnelConnection {
+        connectCalls += wsUrl
         return queue.removeFirstOrNull() ?: FakeTunnelConnection()
+    }
+}
+
+private class RecordingMottyApi : MottyApi {
+    val createTunnelCalls = mutableListOf<String>()
+    val deleteTunnelCalls = mutableListOf<Pair<String, String>>()
+    private var sessionCount = 0
+
+    override suspend fun getProjects(baseUrl: String): List<ProjectDto> = emptyList()
+
+    override suspend fun createTunnel(baseUrl: String): TunnelSessionDto {
+        createTunnelCalls += baseUrl
+        val id = "fake-id-${++sessionCount}"
+        return TunnelSessionDto(tunnelId = id, wsUrl = "/tunnel/$id", state = "created")
+    }
+
+    override suspend fun deleteTunnel(baseUrl: String, tunnelId: String) {
+        deleteTunnelCalls += baseUrl to tunnelId
     }
 }
 

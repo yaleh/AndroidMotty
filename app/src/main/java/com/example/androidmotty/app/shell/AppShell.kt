@@ -363,6 +363,7 @@ fun AppShell(
         MonitorSessionRuntime(
             manager = usbSerialManager,
             tunnelClient = tunnelClient,
+            mottyApi = HttpMottyApi(client = httpClient),
             firmwareArtifactSource = firmwareArtifactSource,
             flashProgrammer = flashProgrammer,
             flashProgrammerFactory = flashProgrammerFactory

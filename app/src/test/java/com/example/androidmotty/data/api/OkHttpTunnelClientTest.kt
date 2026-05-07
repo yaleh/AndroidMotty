@@ -15,23 +15,23 @@ import org.junit.Test
 
 class OkHttpTunnelClientTest {
     @Test
-    fun `connect converts http base url to websocket tunnel url`() = runTest {
+    fun `connect opens websocket at the given ws url`() = runTest {
         val factory = FakeWebSocketFactory()
         val client = OkHttpTunnelClient(factory)
 
-        client.connect("http://192.168.3.246:8765")
+        client.connect("ws://192.168.3.246:8765/tunnel/abc123")
 
-        assertEquals("http://192.168.3.246:8765/tunnel", factory.lastRequestUrl)
+        assertEquals("http://192.168.3.246:8765/tunnel/abc123", factory.lastRequestUrl)
     }
 
     @Test
-    fun `connect converts https base url to secure websocket tunnel url`() = runTest {
+    fun `connect opens secure websocket at the given wss url`() = runTest {
         val factory = FakeWebSocketFactory()
         val client = OkHttpTunnelClient(factory)
 
-        client.connect("https://motty.example.com/base")
+        client.connect("wss://motty.example.com/tunnel/abc123")
 
-        assertEquals("https://motty.example.com/tunnel", factory.lastRequestUrl)
+        assertEquals("https://motty.example.com/tunnel/abc123", factory.lastRequestUrl)
     }
 
     @Test
@@ -39,7 +39,7 @@ class OkHttpTunnelClientTest {
         val factory = FakeWebSocketFactory()
         val client = OkHttpTunnelClient(factory)
 
-        val connection = client.connect("http://192.168.3.246:8765")
+        val connection = client.connect("ws://192.168.3.246:8765/tunnel/test")
         val payload = byteArrayOf(0x00) + "hello".encodeToByteArray()
 
         factory.listener.onMessage(factory.socket, payload.toByteString())
@@ -54,7 +54,7 @@ class OkHttpTunnelClientTest {
         val factory = FakeWebSocketFactory()
         val client = OkHttpTunnelClient(factory)
 
-        val connection = client.connect("http://192.168.3.246:8765")
+        val connection = client.connect("ws://192.168.3.246:8765/tunnel/test")
         val payload = "\r\n"
 
         factory.listener.onMessage(factory.socket, payload)
@@ -69,7 +69,7 @@ class OkHttpTunnelClientTest {
         val factory = FakeWebSocketFactory()
         val client = OkHttpTunnelClient(factory)
 
-        val connection = client.connect("http://192.168.3.246:8765")
+        val connection = client.connect("ws://192.168.3.246:8765/tunnel/test")
         val payload = byteArrayOf(0x41, 0x42, 0x43)
 
         val accepted = connection.send(payload)
@@ -83,7 +83,7 @@ class OkHttpTunnelClientTest {
         val factory = FakeWebSocketFactory()
         val client = OkHttpTunnelClient(factory)
 
-        val connection = client.connect("http://192.168.3.246:8765")
+        val connection = client.connect("ws://192.168.3.246:8765/tunnel/test")
 
         factory.listener.onMessage(factory.socket, byteArrayOf(0x01, 0x01, 0x00).toByteString())
 
@@ -99,7 +99,7 @@ class OkHttpTunnelClientTest {
         val factory = FakeWebSocketFactory()
         val client = OkHttpTunnelClient(factory)
 
-        val connection = client.connect("http://192.168.3.246:8765")
+        val connection = client.connect("ws://192.168.3.246:8765/tunnel/test")
 
         factory.listener.onMessage(factory.socket, byteArrayOf(0x01, 0x00, 0x01).toByteString())
 
@@ -115,7 +115,7 @@ class OkHttpTunnelClientTest {
         val factory = FakeWebSocketFactory()
         val client = OkHttpTunnelClient(factory)
 
-        val connection = client.connect("http://192.168.3.246:8765")
+        val connection = client.connect("ws://192.168.3.246:8765/tunnel/test")
 
         factory.listener.onMessage(factory.socket, byteArrayOf(0x42, 0x01, 0x02).toByteString())
         factory.listener.onMessage(factory.socket, (byteArrayOf(0x00) + "after".encodeToByteArray()).toByteString())
@@ -130,7 +130,7 @@ class OkHttpTunnelClientTest {
         val factory = FakeWebSocketFactory()
         val client = OkHttpTunnelClient(factory)
 
-        val connection = client.connect("http://192.168.3.246:8765")
+        val connection = client.connect("ws://192.168.3.246:8765/tunnel/test")
 
         factory.listener.onMessage(factory.socket, ByteArray(0).toByteString())
         factory.listener.onMessage(factory.socket, (byteArrayOf(0x00) + "after".encodeToByteArray()).toByteString())

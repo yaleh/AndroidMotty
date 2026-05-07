@@ -23,5 +23,5 @@ interface TunnelConnection {
 }
 
 interface TunnelClient {
-    suspend fun connect(baseUrl: String): TunnelConnection
+    suspend fun connect(wsUrl: String): TunnelConnection
 }

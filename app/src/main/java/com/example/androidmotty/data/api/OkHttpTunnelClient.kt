@@ -15,10 +15,10 @@ class OkHttpTunnelClient(
 ) : TunnelClient {
     constructor(client: OkHttpClient) : this(OkHttpWebSocketFactory(client))
 
-    override suspend fun connect(baseUrl: String): TunnelConnection {
+    override suspend fun connect(wsUrl: String): TunnelConnection {
         val events = MutableSharedFlow<TunnelEvent>(replay = 1, extraBufferCapacity = 32)
         val request = Request.Builder()
-            .url(baseUrl.toTunnelWebSocketUrl())
+            .url(wsUrl)
             .build()
         val socket = webSocketFactory.newWebSocket(
             request,
@@ -89,11 +89,3 @@ private class OkHttpWebSocketFactory(
     }
 }
 
-private fun String.toTunnelWebSocketUrl(): String {
-    val trimmed = trimEnd('/')
-    return when {
-        trimmed.startsWith("https://") -> "wss://${trimmed.removePrefix("https://").substringBefore('/')}/tunnel"
-        trimmed.startsWith("http://") -> "ws://${trimmed.removePrefix("http://").substringBefore('/')}/tunnel"
-        else -> "ws://${trimmed.substringBefore('/')}/tunnel"
-    }
-}

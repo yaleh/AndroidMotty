@@ -1,5 +1,6 @@
 package com.example.androidmotty.usb
 
+import com.example.androidmotty.data.api.MottyApi
 import com.example.androidmotty.data.api.TunnelClient
 import com.example.androidmotty.data.api.TunnelConnection
 import com.example.androidmotty.data.api.TunnelEvent
@@ -25,6 +26,7 @@ import kotlin.math.max
 class MonitorSessionRuntime(
     private val manager: UsbSerialManager,
     private val tunnelClient: TunnelClient,
+    private val mottyApi: MottyApi,
     private val firmwareArtifactSource: FirmwareArtifactSource = UnsupportedFirmwareArtifactSource,
     private val flashProgrammer: FlashProgrammer = UnsupportedFlashProgrammer,
     private val flashProgrammerFactory: FlashProgrammerFactory = FixedFlashProgrammerFactory(flashProgrammer),
@@ -45,6 +47,7 @@ class MonitorSessionRuntime(
     private val transitionMutex = Mutex()
     private var activeConnection: SerialConnection? = null
     private var activeTunnel: TunnelConnection? = null
+    private var activeTunnelId: String? = null
     private var activeSession: ActiveSerialSession? = null
     private var activeFlashProgrammer: FlashProgrammer? = null
     private var sessionJob: Job? = null
@@ -587,24 +590,31 @@ class MonitorSessionRuntime(
     }
 
     private suspend fun connectTunnelSocket(baseUrl: String): TunnelConnection? {
-        return runCatching { tunnelClient.connect(baseUrl) }
-            .onFailure { error ->
-                if (desiredOwner == SessionOwner.Tunnel) {
-                    state = state.copy(
-                        connectionState = MonitorConnectionState.ReconnectingTunnel,
-                        owner = SessionOwner.Tunnel,
-                        canSendMonitorInput = false,
-                        lastMonitorSendError = null,
-                        flashProgress = null,
-                        errorMessage = error.message ?: "Tunnel connect failed",
-                        tunnelDiagnostics = state.tunnelDiagnostics.copy(
-                            lastEvent = "Tunnel connect failed",
-                            lastError = error.message ?: "Tunnel connect failed"
-                        )
-                    )
-                }
+        return runCatching {
+            val session = mottyApi.createTunnel(baseUrl)
+            activeTunnelId = session.tunnelId
+            tunnelClient.connect(buildTunnelWsUrl(baseUrl, session.wsUrl))
+        }.onFailure { error ->
+            val staleId = activeTunnelId
+            if (staleId != null) {
+                runCatching { mottyApi.deleteTunnel(baseUrl, staleId) }
+                activeTunnelId = null
             }
-            .getOrNull()
+            if (desiredOwner == SessionOwner.Tunnel) {
+                state = state.copy(
+                    connectionState = MonitorConnectionState.ReconnectingTunnel,
+                    owner = SessionOwner.Tunnel,
+                    canSendMonitorInput = false,
+                    lastMonitorSendError = null,
+                    flashProgress = null,
+                    errorMessage = error.message ?: "Tunnel connect failed",
+                    tunnelDiagnostics = state.tunnelDiagnostics.copy(
+                        lastEvent = "Tunnel connect failed",
+                        lastError = error.message ?: "Tunnel connect failed"
+                    )
+                )
+            }
+        }.getOrNull()
     }
 
     private suspend fun bridgeTunnel(
@@ -745,6 +755,12 @@ class MonitorSessionRuntime(
         resetMonitorOutputBuffer()
         activeTunnel?.close()
         activeTunnel = null
+        val tunnelId = activeTunnelId
+        val baseUrl = activeSession?.tunnelBaseUrl
+        if (tunnelId != null && baseUrl != null) {
+            runCatching { mottyApi.deleteTunnel(baseUrl, tunnelId) }
+            activeTunnelId = null
+        }
         activeConnection?.close()
         activeConnection = null
         activeFlashProgrammer = null
@@ -997,6 +1013,15 @@ private fun stripAnsiControlSequences(text: String): String {
 }
 
 private val AnsiControlSequenceRegex = Regex("\\u001B\\[[0-9;?]*[ -/]*[@-~]")
+
+internal fun buildTunnelWsUrl(baseUrl: String, wsPath: String): String {
+    val base = baseUrl.trimEnd('/')
+    return when {
+        base.startsWith("https://") -> "wss://${base.removePrefix("https://")}$wsPath"
+        base.startsWith("http://") -> "ws://${base.removePrefix("http://")}$wsPath"
+        else -> "ws://$base$wsPath"
+    }
+}
 
 private object UnsupportedFirmwareArtifactSource : FirmwareArtifactSource {
     override suspend fun download(baseUrl: String, project: ProjectSummary): com.example.androidmotty.data.api.DownloadedFirmwareAssets {

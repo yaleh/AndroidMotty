@@ -4,6 +4,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object MottyApiParser {
+    fun parseTunnelSession(responseBody: String): TunnelSessionDto {
+        val root = JSONObject(responseBody)
+        return TunnelSessionDto(
+            tunnelId = root.getString("tunnel_id"),
+            wsUrl = root.getString("ws_url"),
+            state = root.getString("state")
+        )
+    }
+
     fun parseProjects(responseBody: String): List<ProjectDto> {
         val root = JSONArray(responseBody)
         return buildList(root.length()) {

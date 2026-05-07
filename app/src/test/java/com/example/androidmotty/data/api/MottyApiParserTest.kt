@@ -116,6 +116,26 @@ class MottyApiParserTest {
     }
 
     @Test
+    fun `parseTunnelSession parses tunnel_id, ws_url and state from server response`() {
+        val response = """
+            {
+              "tunnel_id": "a1b2c3d4e5f6",
+              "link_path": "tunnels/a1b2c3d4e5f6/tty",
+              "slave_path": "/dev/pts/13",
+              "created_at": 1700000000.0,
+              "state": "created",
+              "ws_url": "/tunnel/a1b2c3d4e5f6"
+            }
+        """.trimIndent()
+
+        val session = MottyApiParser.parseTunnelSession(response)
+
+        assertEquals("a1b2c3d4e5f6", session.tunnelId)
+        assertEquals("/tunnel/a1b2c3d4e5f6", session.wsUrl)
+        assertEquals("created", session.state)
+    }
+
+    @Test
     fun `parse firmware download_file when present`() {
         val response = """
             [
