@@ -98,6 +98,7 @@ import com.example.androidmotty.feature.projects.ProjectSummary
 import com.example.androidmotty.usb.Bl61xFlashProgrammer
 import com.example.androidmotty.usb.AndroidUsbSerialManager
 import com.example.androidmotty.usb.EspFlashProgrammer
+import com.example.androidmotty.data.api.TunnelSessionDto
 import com.example.androidmotty.usb.FlashProgress
 import com.example.androidmotty.usb.FamilyAwareFlashProgrammerFactory
 import com.example.androidmotty.usb.MonitorConnectionState
@@ -106,6 +107,7 @@ import com.example.androidmotty.usb.MonitorSessionRuntime
 import com.example.androidmotty.usb.MonitorSessionState
 import com.example.androidmotty.usb.SessionOwner
 import com.example.androidmotty.usb.TunnelDiagnostics
+import com.example.androidmotty.usb.TunnelEventEntry
 import com.example.androidmotty.usb.UsbDeviceRefreshController
 import com.example.androidmotty.usb.UsbSerialDevice
 import okhttp3.OkHttpClient
@@ -718,6 +720,12 @@ fun AppShell(
                         { runtime.disconnect() }
                     },
                     tunnelDiagnostics = tunnelState.tunnelDiagnostics,
+                    tunnelSession = tunnelState.tunnelSession,
+                    onClearTunnelEvents = if (debugLaunchRequest.tunnelReviewState == ScreenReviewState.Prototype) {
+                        {}
+                    } else {
+                        { runtime.clearTunnelEvents() }
+                    },
                     owner = tunnelState.owner,
                     connectionState = tunnelState.connectionState,
                     selectedDeviceId = selectedTunnelDeviceId.value,
@@ -1328,6 +1336,7 @@ private fun evidenceMonitorReviewState(): MonitorSessionState {
 }
 
 private fun prototypeTunnelReviewState(): MonitorSessionState {
+    val now = System.currentTimeMillis()
     return MonitorSessionState(
         availableDevices = listOf(
             UsbSerialDevice(
@@ -1340,12 +1349,26 @@ private fun prototypeTunnelReviewState(): MonitorSessionState {
         ),
         connectionState = MonitorConnectionState.ReconnectingTunnel,
         owner = SessionOwner.Tunnel,
+        tunnelSession = TunnelSessionDto(
+            tunnelId = "abc123def456",
+            wsUrl = "/tunnel/abc123def456",
+            state = "active",
+            linkPath = "tunnels/abc123def456/tty",
+            slavePath = "/dev/pts/5",
+            createdAt = (now / 1000.0) - 60.0
+        ),
         tunnelDiagnostics = TunnelDiagnostics(
             inboundFrames = 4,
             inboundBytes = 128,
             outboundFrames = 3,
             outboundBytes = 96,
-            events = emptyList()
+            events = listOf(
+                TunnelEventEntry(tsMs = now - 60_000, level = TunnelEventEntry.Level.INFO, message = "Session created: abc123def456"),
+                TunnelEventEntry(tsMs = now - 59_000, level = TunnelEventEntry.Level.INFO, message = "Tunnel connected"),
+                TunnelEventEntry(tsMs = now - 58_000, level = TunnelEventEntry.Level.INFO, message = "DTR=1 RTS=0"),
+                TunnelEventEntry(tsMs = now - 30_000, level = TunnelEventEntry.Level.WARN, message = "Reconnecting tunnel..."),
+                TunnelEventEntry(tsMs = now - 29_000, level = TunnelEventEntry.Level.ERROR, message = "Tunnel error: timeout")
+            )
         )
     )
 }

@@ -55,15 +55,25 @@ import com.example.androidmotty.feature.projects.ProjectDataSource
 import com.example.androidmotty.feature.projects.ProjectListPresenter
 import com.example.androidmotty.feature.projects.ProjectListUiState
 import com.example.androidmotty.feature.projects.ProjectSummary
+import com.example.androidmotty.data.api.TunnelSessionDto
 import com.example.androidmotty.usb.FlashProgress
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.MonitorSessionRuntime
 import com.example.androidmotty.usb.SessionOwner
 import com.example.androidmotty.usb.TunnelDiagnostics
+import com.example.androidmotty.usb.TunnelEventEntry
 import com.example.androidmotty.usb.UsbSerialDevice
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.net.URI
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class PackageDownloadUiState(
     val isDownloading: Boolean = false,
@@ -94,6 +104,8 @@ internal fun TunnelTaskPage(
     onStartTunnel: (UsbSerialDevice, Int) -> Unit,
     onDisconnect: () -> Unit,
     tunnelDiagnostics: TunnelDiagnostics = TunnelDiagnostics(),
+    tunnelSession: TunnelSessionDto? = null,
+    onClearTunnelEvents: () -> Unit = {},
     owner: SessionOwner = SessionOwner.None,
     connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
     showPrimaryAction: Boolean = true
@@ -110,6 +122,8 @@ internal fun TunnelTaskPage(
         onStartTunnel = onStartTunnel,
         onDisconnect = onDisconnect,
         tunnelDiagnostics = tunnelDiagnostics,
+        tunnelSession = tunnelSession,
+        onClearTunnelEvents = onClearTunnelEvents,
         owner = owner,
         connectionState = connectionState,
         selectedDeviceId = selectedDeviceId,
@@ -130,6 +144,8 @@ internal fun TunnelTaskPage(
     onStartTunnel: (UsbSerialDevice, Int) -> Unit,
     onDisconnect: () -> Unit,
     tunnelDiagnostics: TunnelDiagnostics = TunnelDiagnostics(),
+    tunnelSession: TunnelSessionDto? = null,
+    onClearTunnelEvents: () -> Unit = {},
     owner: SessionOwner = SessionOwner.None,
     connectionState: MonitorConnectionState = MonitorConnectionState.Idle,
     selectedDeviceId: String? = null,
@@ -172,8 +188,13 @@ internal fun TunnelTaskPage(
             onEditEndpoint = onEditEndpoint,
             modifier = Modifier.testTag("tunnel_endpoint_panel")
         )
+        TunnelInfoPanel(
+            tunnelSession = tunnelSession,
+            modifier = Modifier.testTag("tunnel_info_panel")
+        )
         TunnelStatusPanel(
             tunnelDiagnostics = tunnelDiagnostics,
+            onClearTunnelEvents = onClearTunnelEvents,
             modifier = Modifier.testTag("tunnel_status_panel")
         )
         if (showPrimaryAction) {
@@ -688,10 +709,112 @@ private fun EndpointContextPanel(
 }
 
 @Composable
-private fun TunnelStatusPanel(
-    tunnelDiagnostics: TunnelDiagnostics,
+private fun TunnelInfoPanel(
+    tunnelSession: TunnelSessionDto?,
     modifier: Modifier = Modifier
 ) {
+    if (tunnelSession == null) return
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val clipboardManager = LocalClipboardManager.current
+    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
+    val title = tunnelSession.slavePath.ifBlank { tunnelSession.tunnelId.take(8) }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (expanded) {
+                    Text(
+                        text = "Copy All",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable {
+                                val text = buildString {
+                                    appendLine("Tunnel ID: ${tunnelSession.tunnelId}")
+                                    appendLine("Link Path: ${tunnelSession.linkPath}")
+                                    appendLine("Slave Path: ${tunnelSession.slavePath}")
+                                    appendLine("Created: ${dateFormat.format(Date((tunnelSession.createdAt * 1000).toLong()))}")
+                                    appendLine("State: ${tunnelSession.state}")
+                                }
+                                clipboardManager.setText(AnnotatedString(text.trimEnd()))
+                            }
+                            .padding(start = 8.dp)
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ArrowDropDown else Icons.Filled.ArrowDropDown,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (expanded) {
+                Column(
+                    modifier = Modifier.padding(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TunnelInfoRow("Tunnel ID", tunnelSession.tunnelId)
+                    TunnelInfoRow("Link Path", tunnelSession.linkPath.ifBlank { "—" })
+                    TunnelInfoRow("Slave Path", tunnelSession.slavePath.ifBlank { "—" })
+                    TunnelInfoRow("Created", dateFormat.format(Date((tunnelSession.createdAt * 1000).toLong())))
+                    TunnelInfoRow("State", tunnelSession.state)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TunnelInfoRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "$label: ",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(90.dp)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun TunnelStatusPanel(
+    tunnelDiagnostics: TunnelDiagnostics,
+    onClearTunnelEvents: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val events = tunnelDiagnostics.events
+    val listState = rememberLazyListState()
+    val clipboardManager = LocalClipboardManager.current
+    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+
+    LaunchedEffect(events.size) {
+        if (events.isNotEmpty()) listState.animateScrollToItem(events.size - 1)
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -705,7 +828,69 @@ private fun TunnelStatusPanel(
                 "In ${tunnelDiagnostics.inboundFrames}/${tunnelDiagnostics.inboundBytes}B",
                 "Out ${tunnelDiagnostics.outboundFrames}/${tunnelDiagnostics.outboundBytes}B"
             )
-            StatusLine(text = "No tunnel activity yet")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Events",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Copy",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clickable {
+                            val text = events.joinToString("\n") { entry ->
+                                val ts = timeFormat.format(Date(entry.tsMs))
+                                val prefix = if (entry.level == TunnelEventEntry.Level.ERROR) "ERROR " else ""
+                                "[$ts] $prefix${entry.message}"
+                            }
+                            clipboardManager.setText(AnnotatedString(text))
+                        }
+                        .padding(horizontal = 8.dp)
+                )
+                Text(
+                    text = "Clear",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clickable { onClearTunnelEvents() }
+                        .padding(start = 8.dp)
+                )
+            }
+            if (events.isEmpty()) {
+                Text(
+                    text = "No tunnel activity yet",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.heightIn(max = 200.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(events) { entry ->
+                        val color = when (entry.level) {
+                            TunnelEventEntry.Level.ERROR -> MaterialTheme.colorScheme.error
+                            TunnelEventEntry.Level.WARN -> MaterialTheme.colorScheme.onSurfaceVariant
+                            TunnelEventEntry.Level.INFO -> MaterialTheme.colorScheme.onSurface
+                        }
+                        Text(
+                            text = "${timeFormat.format(Date(entry.tsMs))} ${entry.message}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            color = color
+                        )
+                    }
+                }
+            }
         }
     }
 }
