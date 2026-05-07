@@ -117,7 +117,7 @@ class MonitorSessionRuntime(
                 lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = null,
-                tunnelDiagnostics = TunnelDiagnostics(lastEvent = "Opening tunnel session")
+                tunnelDiagnostics = TunnelDiagnostics()
             )
             val connection = openAuthorizedConnection(
                 owner = SessionOwner.Tunnel,
@@ -135,7 +135,7 @@ class MonitorSessionRuntime(
                 lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = null,
-                tunnelDiagnostics = state.tunnelDiagnostics.copy(lastEvent = "Tunnel session created")
+                tunnelDiagnostics = state.tunnelDiagnostics
             )
             sessionJob = runtimeScope.launch {
                 runTunnelSession(device, baseUrl, baudRate, connection, tunnel)
@@ -524,10 +524,6 @@ class MonitorSessionRuntime(
                     canSendMonitorInput = false,
                     lastMonitorSendError = null,
                     errorMessage = error.message ?: "Tunnel bridge failed",
-                    tunnelDiagnostics = state.tunnelDiagnostics.copy(
-                        lastEvent = "Tunnel bridge failed",
-                        lastError = error.message ?: "Tunnel bridge failed"
-                    )
                 )
                 true
             }
@@ -558,11 +554,7 @@ class MonitorSessionRuntime(
                 canSendMonitorInput = false,
                 lastMonitorSendError = null,
                 flashProgress = null,
-                errorMessage = state.tunnelDiagnostics.lastError ?: "Tunnel disconnected, reconnecting",
-                tunnelDiagnostics = state.tunnelDiagnostics.copy(
-                    lastEvent = state.tunnelDiagnostics.lastEvent ?: "Tunnel disconnected, reconnecting",
-                    lastError = state.tunnelDiagnostics.lastError ?: "Tunnel disconnected, reconnecting"
-                )
+                errorMessage = state.errorMessage ?: "Tunnel disconnected, reconnecting",
             )
             delay(reconnectDelayMs)
 
@@ -582,7 +574,6 @@ class MonitorSessionRuntime(
                 lastMonitorSendError = null,
                 flashProgress = null,
                 errorMessage = null,
-                tunnelDiagnostics = state.tunnelDiagnostics.copy(lastEvent = "Tunnel reconnected", lastError = null)
             )
             connection = nextConnection
             tunnel = nextTunnel
@@ -608,10 +599,6 @@ class MonitorSessionRuntime(
                     lastMonitorSendError = null,
                     flashProgress = null,
                     errorMessage = error.message ?: "Tunnel connect failed",
-                    tunnelDiagnostics = state.tunnelDiagnostics.copy(
-                        lastEvent = "Tunnel connect failed",
-                        lastError = error.message ?: "Tunnel connect failed"
-                    )
                 )
             }
         }.getOrNull()
@@ -629,7 +616,6 @@ class MonitorSessionRuntime(
             lastMonitorSendError = null,
             flashProgress = null,
             errorMessage = null,
-            tunnelDiagnostics = state.tunnelDiagnostics.copy(lastEvent = "Tunnel bridge active", lastError = null)
         )
         val terminal = CompletableDeferred<Boolean>()
         val serialJob = launch {
@@ -669,11 +655,7 @@ class MonitorSessionRuntime(
                         canSendMonitorInput = false,
                         lastMonitorSendError = null,
                         errorMessage = error.message ?: "Tunnel bridge failed",
-                        tunnelDiagnostics = state.tunnelDiagnostics.copy(
-                            lastEvent = "Serial bridge failed",
-                            lastError = error.message ?: "Tunnel bridge failed"
                         )
-                    )
                     terminal.complete(desiredOwner == SessionOwner.Tunnel)
                 }
             }
@@ -689,10 +671,6 @@ class MonitorSessionRuntime(
                             lastMonitorSendError = null,
                             flashProgress = null,
                             errorMessage = null,
-                            tunnelDiagnostics = state.tunnelDiagnostics.copy(
-                                lastEvent = "WebSocket opened",
-                                lastError = null
-                            )
                         )
                     }
 
@@ -709,12 +687,6 @@ class MonitorSessionRuntime(
                     }
 
                     is TunnelEvent.Closed -> {
-                        state = state.copy(
-                            tunnelDiagnostics = state.tunnelDiagnostics.copy(
-                                lastEvent = "WebSocket closed (${event.code})",
-                                lastError = event.reason
-                            )
-                        )
                         if (!terminal.isCompleted) {
                             terminal.complete(desiredOwner == SessionOwner.Tunnel)
                         }
@@ -728,10 +700,6 @@ class MonitorSessionRuntime(
                             lastMonitorSendError = null,
                             flashProgress = null,
                             errorMessage = event.throwable.message ?: "Tunnel failed",
-                            tunnelDiagnostics = state.tunnelDiagnostics.copy(
-                                lastEvent = "WebSocket failure",
-                                lastError = event.throwable.message ?: "Tunnel failed"
-                            )
                         )
                         if (!terminal.isCompleted) {
                             terminal.complete(desiredOwner == SessionOwner.Tunnel)
@@ -881,9 +849,7 @@ class MonitorSessionRuntime(
         state = state.copy(
             tunnelDiagnostics = diagnostics.copy(
                 outboundFrames = diagnostics.outboundFrames + 1,
-                outboundBytes = diagnostics.outboundBytes + max(0, size),
-                lastEvent = event,
-                lastError = null
+                outboundBytes = diagnostics.outboundBytes + max(0, size)
             )
         )
     }
@@ -893,9 +859,7 @@ class MonitorSessionRuntime(
         state = state.copy(
             tunnelDiagnostics = diagnostics.copy(
                 inboundFrames = diagnostics.inboundFrames + 1,
-                inboundBytes = diagnostics.inboundBytes + max(0, size),
-                lastEvent = event,
-                lastError = null
+                inboundBytes = diagnostics.inboundBytes + max(0, size)
             )
         )
     }
@@ -907,10 +871,6 @@ class MonitorSessionRuntime(
             owner = SessionOwner.Tunnel,
             canSendMonitorInput = false,
             lastMonitorSendError = null,
-            tunnelDiagnostics = diagnostics.copy(
-                lastEvent = "Tunnel send rejected",
-                lastError = message
-            ),
             errorMessage = message
         )
     }

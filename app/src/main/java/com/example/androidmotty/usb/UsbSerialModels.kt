@@ -81,17 +81,25 @@ data class MonitorSessionState(
     val lastMonitorSendError: String? = null,
     val flashProgress: FlashProgress? = null,
     val errorMessage: String? = null,
+    val tunnelSession: com.example.androidmotty.data.api.TunnelSessionDto? = null,
     val tunnelDiagnostics: TunnelDiagnostics = TunnelDiagnostics(),
     val serialDiagnostics: SerialDiagnostics = SerialDiagnostics()
 )
+
+data class TunnelEventEntry(
+    val tsMs: Long,
+    val level: Level,
+    val message: String
+) {
+    enum class Level { INFO, WARN, ERROR }
+}
 
 data class TunnelDiagnostics(
     val inboundFrames: Int = 0,
     val inboundBytes: Long = 0,
     val outboundFrames: Int = 0,
     val outboundBytes: Long = 0,
-    val lastEvent: String? = null,
-    val lastError: String? = null
+    val events: List<TunnelEventEntry> = emptyList()
 )
 
 data class SerialDiagnostics(

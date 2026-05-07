@@ -37,16 +37,14 @@ class DebugDiagnosticsTest {
     }
 
     @Test
-    fun `tunnel snapshot records io counters and last event`() {
+    fun `tunnel snapshot records io counters`() {
         DebugDiagnostics.reset()
 
         DebugDiagnostics.updateTunnelState(
             inboundFrames = 2,
             inboundBytes = 14,
             outboundFrames = 3,
-            outboundBytes = 21,
-            lastEvent = "Tunnel -> serial 8 B",
-            lastError = "ws stalled"
+            outboundBytes = 21
         )
 
         val snapshot = DebugDiagnostics.snapshot()
@@ -55,7 +53,5 @@ class DebugDiagnosticsTest {
         assertEquals(14, snapshot.tunnelInboundBytes)
         assertEquals(3, snapshot.tunnelOutboundFrames)
         assertEquals(21, snapshot.tunnelOutboundBytes)
-        assertEquals("Tunnel -> serial 8 B", snapshot.tunnelLastEvent)
-        assertEquals("ws stalled", snapshot.tunnelLastError)
     }
 }

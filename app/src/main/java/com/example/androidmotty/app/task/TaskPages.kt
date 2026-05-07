@@ -705,8 +705,7 @@ private fun TunnelStatusPanel(
                 "In ${tunnelDiagnostics.inboundFrames}/${tunnelDiagnostics.inboundBytes}B",
                 "Out ${tunnelDiagnostics.outboundFrames}/${tunnelDiagnostics.outboundBytes}B"
             )
-            StatusLine(text = tunnelDiagnostics.lastEvent ?: "No tunnel activity yet")
-            StatusLine(text = tunnelDiagnostics.lastError ?: "No tunnel error")
+            StatusLine(text = "No tunnel activity yet")
         }
     }
 }

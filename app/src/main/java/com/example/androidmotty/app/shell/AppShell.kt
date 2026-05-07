@@ -414,9 +414,7 @@ fun AppShell(
             inboundFrames = diagnostics.inboundFrames,
             inboundBytes = diagnostics.inboundBytes,
             outboundFrames = diagnostics.outboundFrames,
-            outboundBytes = diagnostics.outboundBytes,
-            lastEvent = diagnostics.lastEvent,
-            lastError = diagnostics.lastError
+            outboundBytes = diagnostics.outboundBytes
         )
     }
 
@@ -1347,8 +1345,7 @@ private fun prototypeTunnelReviewState(): MonitorSessionState {
             inboundBytes = 128,
             outboundFrames = 3,
             outboundBytes = 96,
-            lastEvent = "Tunnel bridge active",
-            lastError = "No tunnel error"
+            events = emptyList()
         )
     )
 }

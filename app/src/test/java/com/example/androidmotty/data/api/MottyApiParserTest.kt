@@ -133,6 +133,26 @@ class MottyApiParserTest {
         assertEquals("a1b2c3d4e5f6", session.tunnelId)
         assertEquals("/tunnel/a1b2c3d4e5f6", session.wsUrl)
         assertEquals("created", session.state)
+        assertEquals("tunnels/a1b2c3d4e5f6/tty", session.linkPath)
+        assertEquals("/dev/pts/13", session.slavePath)
+        assertEquals(1700000000.0, session.createdAt, 0.001)
+    }
+
+    @Test
+    fun `parseTunnelSession falls back to defaults when optional fields are absent`() {
+        val response = """
+            {
+              "tunnel_id": "abc",
+              "ws_url": "/tunnel/abc",
+              "state": "created"
+            }
+        """.trimIndent()
+
+        val session = MottyApiParser.parseTunnelSession(response)
+
+        assertEquals("", session.linkPath)
+        assertEquals("", session.slavePath)
+        assertEquals(0.0, session.createdAt, 0.001)
     }
 
     @Test

@@ -41,20 +41,16 @@ object DebugDiagnostics {
         inboundFrames: Int,
         inboundBytes: Long,
         outboundFrames: Int,
-        outboundBytes: Long,
-        lastEvent: String?,
-        lastError: String?
+        outboundBytes: Long
     ) {
         currentSnapshot = currentSnapshot.copy(
             tunnelInboundFrames = inboundFrames,
             tunnelInboundBytes = inboundBytes,
             tunnelOutboundFrames = outboundFrames,
-            tunnelOutboundBytes = outboundBytes,
-            tunnelLastEvent = lastEvent,
-            tunnelLastError = lastError
+            tunnelOutboundBytes = outboundBytes
         )
         debugLog(
-            "tunnel_state inboundFrames=$inboundFrames inboundBytes=$inboundBytes outboundFrames=$outboundFrames outboundBytes=$outboundBytes lastEvent=${lastEvent.orEmpty()} lastError=${lastError.orEmpty()}"
+            "tunnel_state inboundFrames=$inboundFrames inboundBytes=$inboundBytes outboundFrames=$outboundFrames outboundBytes=$outboundBytes"
         )
     }
 
@@ -72,8 +68,6 @@ object DebugDiagnostics {
             append(" tunnelInboundBytes=").append(snapshot.tunnelInboundBytes)
             append(" tunnelOutboundFrames=").append(snapshot.tunnelOutboundFrames)
             append(" tunnelOutboundBytes=").append(snapshot.tunnelOutboundBytes)
-            append(" tunnelLastEvent=").append(snapshot.tunnelLastEvent.orEmpty())
-            append(" tunnelLastError=").append(snapshot.tunnelLastError.orEmpty())
         }
         debugLog(dump)
         return dump
@@ -94,6 +88,4 @@ data class DebugDiagnosticsSnapshot(
     val tunnelInboundBytes: Long = 0,
     val tunnelOutboundFrames: Int = 0,
     val tunnelOutboundBytes: Long = 0,
-    val tunnelLastEvent: String? = null,
-    val tunnelLastError: String? = null
 )

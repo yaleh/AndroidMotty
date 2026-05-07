@@ -9,7 +9,10 @@ object MottyApiParser {
         return TunnelSessionDto(
             tunnelId = root.getString("tunnel_id"),
             wsUrl = root.getString("ws_url"),
-            state = root.getString("state")
+            state = root.getString("state"),
+            linkPath = root.optString("link_path", ""),
+            slavePath = root.optString("slave_path", ""),
+            createdAt = root.optDouble("created_at", 0.0)
         )
     }
 

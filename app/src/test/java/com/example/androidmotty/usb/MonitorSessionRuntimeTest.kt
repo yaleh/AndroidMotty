@@ -116,8 +116,7 @@ class MonitorSessionRuntimeTest {
         assertEquals("serial->ws".encodeToByteArray().size.toLong(), runtime.state.tunnelDiagnostics.outboundBytes)
         assertEquals(1, runtime.state.tunnelDiagnostics.inboundFrames)
         assertEquals("ws->serial".encodeToByteArray().size.toLong(), runtime.state.tunnelDiagnostics.inboundBytes)
-        assertEquals("Tunnel -> serial 10 B", runtime.state.tunnelDiagnostics.lastEvent)
-        assertEquals(null, runtime.state.tunnelDiagnostics.lastError)
+        assertTrue(runtime.state.tunnelDiagnostics.events.isEmpty())
         assertEquals(listOf(device), openedDevices)
 
         runtime.disconnectAndAwait()
@@ -206,8 +205,7 @@ class MonitorSessionRuntimeTest {
         runCurrent()
 
         assertEquals(MonitorConnectionState.ReconnectingTunnel, runtime.state.connectionState)
-        assertEquals("WebSocket failure", runtime.state.tunnelDiagnostics.lastEvent)
-        assertEquals("ws stalled", runtime.state.tunnelDiagnostics.lastError)
+        assertTrue(runtime.state.tunnelDiagnostics.events.isEmpty())
         assertEquals("ws stalled", runtime.state.errorMessage)
 
         runtime.disconnectAndAwait()
@@ -1013,7 +1011,7 @@ private class RecordingMottyApi : MottyApi {
     override suspend fun createTunnel(baseUrl: String): TunnelSessionDto {
         createTunnelCalls += baseUrl
         val id = "fake-id-${++sessionCount}"
-        return TunnelSessionDto(tunnelId = id, wsUrl = "/tunnel/$id", state = "created")
+        return TunnelSessionDto(tunnelId = id, wsUrl = "/tunnel/$id", state = "created", linkPath = "", slavePath = "", createdAt = 0.0)
     }
 
     override suspend fun deleteTunnel(baseUrl: String, tunnelId: String) {
