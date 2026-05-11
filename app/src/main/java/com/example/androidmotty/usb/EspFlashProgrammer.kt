@@ -16,20 +16,20 @@ internal object EspCommand {
     const val SpiSetParams = 0x0B
 }
 
-internal enum class EspBootProfile(val logName: String, val resetDelayMs: Long) {
-    Short("esp_boot_reset_50", 50),
-    Long("esp_boot_reset_550", 550)
+internal enum class Esp8266BootProfile(val logName: String, val resetDelayMs: Long) {
+    Short("esp8266_reset_50", 50),
+    Long("esp8266_reset_550", 550)
 }
 
 class EspFlashProgrammer(
     private val blockSize: Int = 0x400,
     private val syncAttempts: Int = 7,
-    private val syncTimeoutMs: Long = 500,
+    private val syncTimeoutMs: Long = 100,
     private val commandTimeoutMs: Long = 3_000,
-    private val bootStepDelayMs: Long = 150,
-    private val bootReleaseDelayMs: Long = 100,
-    private val postBootDelayMs: Long = 250,
-    private val postSyncSettleDelayMs: Long = 150
+    private val bootStepDelayMs: Long = 100,
+    private val bootReleaseDelayMs: Long = 150,
+    private val postBootDelayMs: Long = 500,
+    private val postSyncSettleDelayMs: Long = 250
 ) : FlashProgrammer {
     @Volatile
     private var aborted = false
@@ -60,7 +60,7 @@ class EspFlashProgrammer(
         val chip = assets.chip.lowercase()
         emit(FlashEvent.Progress("connect", 0))
         connection.setParameters(115200)
-        enterBootloaderAndConfirm(connection, chip)
+        enterBootloaderAndSync(connection, chip)
         emit(FlashEvent.Progress("connect", 25))
 
         if (chip == "esp32") {
@@ -85,14 +85,19 @@ class EspFlashProgrammer(
         )
     }
 
-    private suspend fun enterBootloaderAndConfirm(connection: SerialConnection, chip: String) {
+    private suspend fun enterBootloaderAndSync(connection: SerialConnection, chip: String) {
+        if (chip != "esp8266") {
+            enterBootloader(connection, chip, profile = null)
+            sync(connection, profileName = null)
+            return
+        }
+
         var lastError: Throwable? = null
-        val profiles = listOf(EspBootProfile.Short, EspBootProfile.Long)
+        val profiles = listOf(Esp8266BootProfile.Short, Esp8266BootProfile.Long)
         repeat(syncAttempts) { attempt ->
             val profile = profiles[attempt % profiles.size]
             try {
                 enterBootloader(connection, chip, profile)
-                delay(postBootDelayMs)
                 clearPendingBytes("pre_sync_${profile.logName}")
                 sync(connection, profile.logName)
                 return
@@ -109,60 +114,73 @@ class EspFlashProgrammer(
         }
 
         throw (lastError as? FlashException)
-            ?: FlashException(FlashErrorCode.SyncFailed, "ESP boot confirmation failed after boot profile retries")
+            ?: FlashException(FlashErrorCode.SyncFailed, "ESP sync failed after boot profile retries")
     }
 
     private suspend fun enterBootloader(
         connection: SerialConnection,
         chip: String,
-        profile: EspBootProfile
+        profile: Esp8266BootProfile?
     ) {
-        serialDebugLog("esp_boot enter_bootloader chip=$chip profile=${profile.logName} stage=idle dtr=false rts=false")
-        connection.setDataTerminalReady(dataTerminalReady = false)
-        connection.setRequestToSend(requestToSend = true)
-        delay(bootStepDelayMs)
-        serialDebugLog("esp_boot enter_bootloader chip=$chip profile=${profile.logName} stage=reset_low dtr=false rts=true")
-        connection.setDataTerminalReady(dataTerminalReady = true)
-        connection.setRequestToSend(requestToSend = false)
-        delay(profile.resetDelayMs)
-        serialDebugLog("esp_boot enter_bootloader chip=$chip profile=${profile.logName} stage=boot_mode_hold dtr=true rts=false")
-        connection.setDataTerminalReady(dataTerminalReady = false)
+        runCatching {
+            if (chip == "esp8266") {
+                val resetDelayMs = profile?.resetDelayMs ?: 50
+                serialDebugLog("esp_boot enter_bootloader profile=${profile?.logName.orEmpty()} stage=idle dtr=false rts=false")
+                connection.setRequestToSend(requestToSend = false)
+                connection.setDataTerminalReady(dataTerminalReady = false)
+                delay(bootStepDelayMs)
+                serialDebugLog("esp_boot enter_bootloader profile=${profile?.logName.orEmpty()} stage=assert_boot dtr=true rts=false")
+                connection.setDataTerminalReady(dataTerminalReady = true)
+                connection.setRequestToSend(requestToSend = false)
+                delay(resetDelayMs)
+                serialDebugLog("esp_boot enter_bootloader profile=${profile?.logName.orEmpty()} stage=release_boot dtr=false rts=false")
+                connection.setDataTerminalReady(dataTerminalReady = false)
+            } else {
+                // Match the classic esptool reset sequence:
+                // keep GPIO0 high, pull EN low, then pull GPIO0 low while EN is still low,
+                // and only then release EN.
+                serialDebugLog("esp_boot enter_bootloader profile=default stage=idle dtr=false rts=false")
+                connection.setControlLines(dataTerminalReady = false, requestToSend = false)
+                delay(bootStepDelayMs)
+                serialDebugLog("esp_boot enter_bootloader profile=default stage=reset_low dtr=false rts=true")
+                connection.setControlLines(dataTerminalReady = false, requestToSend = true)
+                delay(bootStepDelayMs)
+                serialDebugLog("esp_boot enter_bootloader profile=default stage=gpio0_low_while_reset dtr=true rts=true")
+                connection.setControlLines(dataTerminalReady = true, requestToSend = true)
+                delay(bootReleaseDelayMs)
+                serialDebugLog("esp_boot enter_bootloader profile=default stage=release_reset_keep_gpio0_low dtr=true rts=false")
+                connection.setControlLines(dataTerminalReady = true, requestToSend = false)
+                delay(bootReleaseDelayMs)
+                serialDebugLog("esp_boot enter_bootloader profile=default stage=release_all dtr=false rts=false")
+                connection.setControlLines(dataTerminalReady = false, requestToSend = false)
+            }
+        }
     }
 
-    private suspend fun sync(
-        connection: SerialConnection,
-        profileName: String?,
-        retryCount: Int = 5
-    ) {
+    private suspend fun sync(connection: SerialConnection, profileName: String?) {
         val syncPayload = byteArrayOf(0x07, 0x07, 0x12, 0x20) + ByteArray(32) { 0x55.toByte() }
-        repeat(retryCount) { attempt ->
+        val syncResponseTimeoutMs = syncTimeoutMs * 100
+        repeat(syncAttempts) { attempt ->
             ensureNotAborted()
             serialDebugLog(
-                "esp_sync attempt=${attempt + 1}/$retryCount timeoutMs=$syncTimeoutMs pendingBytes=${readBuffer.size} profile=${profileName.orEmpty()}"
+                "esp_sync attempt=${attempt + 1}/$syncAttempts timeoutMs=$syncTimeoutMs totalTimeoutMs=$syncResponseTimeoutMs pendingBytes=${readBuffer.size} profile=${profileName.orEmpty()}"
             )
             runCatching {
-                sendCommand(connection, EspCommand.Sync, syncPayload, responseTimeoutMs = syncTimeoutMs)
-                drainPendingBytes(
-                    connection = connection,
-                    reason = "post_sync_settle_${profileName.orEmpty()}",
-                    quietWindowMs = 100,
-                    maxDrainMs = postSyncSettleDelayMs + 250
-                )
+                sendCommand(connection, EspCommand.Sync, syncPayload, responseTimeoutMs = syncResponseTimeoutMs)
                 clearPendingBytes("post_sync")
-                delay(postSyncSettleDelayMs)
-                serialDebugLog("esp_sync ok attempt=${attempt + 1}/$retryCount profile=${profileName.orEmpty()}")
+                serialDebugLog("esp_sync ok attempt=${attempt + 1}/$syncAttempts profile=${profileName.orEmpty()}")
                 return
             }.onFailure { error ->
                 serialDebugLog(
-                    "esp_sync failed attempt=${attempt + 1}/$retryCount profile=${profileName.orEmpty()} error=${error.message.orEmpty()}"
+                    "esp_sync failed attempt=${attempt + 1}/$syncAttempts profile=${profileName.orEmpty()} error=${error.message.orEmpty()}"
                 )
             }
-            if (attempt < retryCount - 1) {
+            if (attempt < syncAttempts - 1) {
                 delay(postSyncSettleDelayMs)
                 delay(100)
             }
         }
-        throw FlashException(FlashErrorCode.SyncFailed, "ESP boot sync failed after $retryCount attempts")
+        throw FlashException(FlashErrorCode.SyncFailed, "ESP boot sync failed after $syncAttempts attempts")
     }
 
     private suspend fun drainPendingBytes(

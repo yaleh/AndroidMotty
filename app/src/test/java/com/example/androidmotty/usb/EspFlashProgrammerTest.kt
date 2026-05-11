@@ -106,6 +106,51 @@ class EspFlashProgrammerTest {
     }
 
     @Test
+    fun `flash esp8266 retries classic boot profile after sync times out`() = runTest {
+        val connection = ScriptedEspSerialConnection(syncCommandsBeforeResponse = 7)
+        val programmer = EspFlashProgrammer(
+            syncAttempts = 7,
+            syncTimeoutMs = 50,
+            bootStepDelayMs = 0,
+            bootReleaseDelayMs = 0,
+            postBootDelayMs = 0,
+            postSyncSettleDelayMs = 0
+        )
+
+        programmer.flash(
+            connection = connection,
+            assets = DownloadedFirmwareAssets(
+                projectId = "esp8266-demo",
+                chip = "esp8266",
+                family = "espressif",
+                segments = listOf(
+                    FirmwareSegmentAsset("Application", 0x0, byteArrayOf(0x01, 0x02, 0x03))
+                )
+            ),
+            eraseMode = "segment",
+            baudRate = 115200,
+            emit = {}
+        )
+
+        assertEquals(8, connection.commands.count { it == EspCommand.Sync })
+        assertEquals(
+            listOf(
+                false to false,
+                false to false,
+                true to false,
+                true to false,
+                false to false,
+                false to false,
+                false to false,
+                true to false,
+                true to false,
+                false to false
+            ),
+            connection.controlLineStates.take(10)
+        )
+    }
+
+    @Test
     fun `abort stops flash session`() = runTest {
         val connection = ScriptedEspSerialConnection(timeoutBeforeResponse = true)
         val programmer = EspFlashProgrammer(syncAttempts = 1, syncTimeoutMs = 50)
@@ -136,10 +181,12 @@ class EspFlashProgrammerTest {
 
 private class ScriptedEspSerialConnection(
     private val timeoutBeforeResponse: Boolean = false,
-    private val injectTrailingSyncFrame: Boolean = false
+    private val injectTrailingSyncFrame: Boolean = false,
+    private val syncCommandsBeforeResponse: Int = 0
 ) : SerialConnection {
     private val reads = Channel<SerialReadResult>(Channel.UNLIMITED)
     private var trailingSyncInjected = false
+    private var syncCommandsSeen = 0
     private var currentDtr = false
     private var currentRts = false
 
@@ -162,6 +209,11 @@ private class ScriptedEspSerialConnection(
                     successResponse(EspCommand.Sync) + successResponse(EspCommand.Sync)
                 )
             )
+        } else if (command == EspCommand.Sync) {
+            syncCommandsSeen += 1
+            if (!timeoutBeforeResponse && syncCommandsSeen > syncCommandsBeforeResponse) {
+                reads.trySend(SerialReadResult.Data(successResponse(command)))
+            }
         } else if (!timeoutBeforeResponse) {
             reads.trySend(SerialReadResult.Data(successResponse(command)))
         }
@@ -173,18 +225,18 @@ private class ScriptedEspSerialConnection(
 
     override suspend fun setDataTerminalReady(dataTerminalReady: Boolean) {
         currentDtr = dataTerminalReady
-        controlLineStates += dataTerminalReady to currentRts
+        controlLineStates += currentDtr to currentRts
     }
 
     override suspend fun setRequestToSend(requestToSend: Boolean) {
         currentRts = requestToSend
-        controlLineStates += currentDtr to requestToSend
+        controlLineStates += currentDtr to currentRts
     }
 
     override suspend fun setControlLines(dataTerminalReady: Boolean, requestToSend: Boolean) {
         currentDtr = dataTerminalReady
         currentRts = requestToSend
-        controlLineStates += dataTerminalReady to requestToSend
+        controlLineStates += currentDtr to currentRts
     }
 
     override fun close() {
