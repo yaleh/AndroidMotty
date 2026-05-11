@@ -1,10 +1,10 @@
 ---
 id: TASK-14
 title: Tunnel Foreground Service
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-05-11 15:02'
-updated_date: '2026-05-11 15:36'
+updated_date: '2026-05-11 16:37'
 labels:
   - tunnel
 dependencies: []

@@ -12,9 +12,14 @@ import com.example.androidmotty.app.flash.LocalFlashPackageParser
 import com.example.androidmotty.app.flash.LocalFlashPackageUiState
 
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.IBinder
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +85,7 @@ import com.example.androidmotty.data.api.CachedFirmwareArtifactSource
 import com.example.androidmotty.data.api.FileBinaryAssetCache
 import com.example.androidmotty.data.api.FirmwareArtifactDownloader
 import com.example.androidmotty.data.api.OkHttpTunnelClient
+import com.example.androidmotty.data.api.TunnelHttpClientFactory
 import com.example.androidmotty.data.api.HttpMottyApi
 import com.example.androidmotty.data.api.HttpProjectPackageApi
 import com.example.androidmotty.data.api.ProjectPackageDownloader
@@ -95,6 +101,9 @@ import com.example.androidmotty.feature.projects.ProjectListUiState
 import com.example.androidmotty.feature.projects.ProjectPackageSummary
 import com.example.androidmotty.feature.projects.ProjectRepository
 import com.example.androidmotty.feature.projects.ProjectSummary
+import com.example.androidmotty.tunnel.ServiceBinding
+import com.example.androidmotty.tunnel.TunnelForegroundService
+import com.example.androidmotty.tunnel.TunnelServiceBinder
 import com.example.androidmotty.usb.Bl61xFlashProgrammer
 import com.example.androidmotty.usb.AndroidUsbSerialManager
 import com.example.androidmotty.usb.EspFlashProgrammer
@@ -110,7 +119,6 @@ import com.example.androidmotty.usb.TunnelDiagnostics
 import com.example.androidmotty.usb.TunnelEventEntry
 import com.example.androidmotty.usb.UsbDeviceRefreshController
 import com.example.androidmotty.usb.UsbSerialDevice
-import okhttp3.OkHttpClient
 import kotlinx.coroutines.launch
 
 object AppShell {
@@ -326,7 +334,7 @@ fun AppShell(
             )
         )
     }
-    val httpClient = remember { OkHttpClient() }
+    val httpClient = remember { TunnelHttpClientFactory.create() }
     val projectRepository = remember {
         ProjectRepository(api = HttpMottyApi(client = httpClient))
     }
@@ -372,6 +380,66 @@ fun AppShell(
         )
     }
     val runtimeState by runtime.stateFlow.collectAsState()
+    var serviceBinding by remember { mutableStateOf<ServiceBinding>(ServiceBinding.Unbound) }
+    val effectiveState by when (val b = serviceBinding) {
+        is ServiceBinding.Bound -> b.binder.stateFlow
+        else -> runtime.stateFlow
+    }.collectAsState()
+    val serviceConnection = remember {
+        object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                serviceBinding = ServiceBinding.Bound(binder as TunnelServiceBinder)
+            }
+            override fun onServiceDisconnected(name: ComponentName?) {
+                serviceBinding = ServiceBinding.Unbound
+            }
+        }
+    }
+
+    fun startTunnelService(ctx: Context, deviceId: String, baseUrl: String, baudRate: Int) {
+        val intent = Intent(ctx, TunnelForegroundService::class.java).apply {
+            putExtra(TunnelForegroundService.EXTRA_DEVICE_ID, deviceId)
+            putExtra(TunnelForegroundService.EXTRA_BASE_URL, baseUrl)
+            putExtra(TunnelForegroundService.EXTRA_BAUD_RATE, baudRate)
+        }
+        serviceBinding = ServiceBinding.Binding
+        ctx.startForegroundService(intent)
+        ctx.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+    }
+
+    var pendingTunnelStart by remember { mutableStateOf<Triple<String, String, Int>?>(null) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        pendingTunnelStart?.let { (deviceId, baseUrl, baudRate) ->
+            startTunnelService(context, deviceId, baseUrl, baudRate)
+        }
+        pendingTunnelStart = null
+    }
+
+    fun connectTunnelViaService(deviceId: String, baseUrl: String, baudRate: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingTunnelStart = Triple(deviceId, baseUrl, baudRate)
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            startTunnelService(context, deviceId, baseUrl, baudRate)
+        }
+    }
+
+    fun disconnectTunnel() {
+        when (val b = serviceBinding) {
+            is ServiceBinding.Bound -> {
+                b.binder.disconnect()
+                runCatching { context.unbindService(serviceConnection) }
+                serviceBinding = ServiceBinding.Unbound
+            }
+            else -> runtime.disconnect()
+        }
+    }
+
     val scope = rememberCoroutineScope()
     val usbRefreshController = remember(runtime, scope) {
         UsbDeviceRefreshController(
@@ -410,8 +478,8 @@ fun AppShell(
         )
     }
 
-    LaunchedEffect(runtimeState.tunnelDiagnostics) {
-        val diagnostics = runtimeState.tunnelDiagnostics
+    LaunchedEffect(effectiveState.tunnelDiagnostics) {
+        val diagnostics = effectiveState.tunnelDiagnostics
         DebugDiagnostics.updateTunnelState(
             inboundFrames = diagnostics.inboundFrames,
             inboundBytes = diagnostics.inboundBytes,
@@ -444,6 +512,15 @@ fun AppShell(
         }
     }
 
+    DisposableEffect(context) {
+        onDispose {
+            if (serviceBinding !is ServiceBinding.Unbound) {
+                runCatching { context.unbindService(serviceConnection) }
+            }
+            runtime.disconnect()
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = AppShell.startDestination(currentBaseUrl.value, debugLaunchRequest)
@@ -451,7 +528,7 @@ fun AppShell(
         composable(AppDestination.Config.route) {
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
-                sessionOwner = runtimeState.owner,
+                sessionOwner = effectiveState.owner,
                 baseUrl = currentBaseUrl.value,
                 onOpenSettings = {
                     navController.navigate(AppDestination.Config.route) {
@@ -543,7 +620,7 @@ fun AppShell(
                 monitorState.connectionState == MonitorConnectionState.ReconnectingTunnel
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
-                sessionOwner = runtimeState.owner,
+                sessionOwner = effectiveState.owner,
                 baseUrl = currentBaseUrl.value,
                 onOpenSettings = {
                     navController.navigate(AppDestination.Config.route) {
@@ -617,7 +694,7 @@ fun AppShell(
             val tunnelState = if (debugLaunchRequest.tunnelReviewState == ScreenReviewState.Prototype) {
                 prototypeTunnelReviewState()
             } else {
-                runtimeState
+                effectiveState
             }
             val selectedTunnelDeviceId = rememberSaveable { mutableStateOf<String?>(null) }
             LaunchedEffect(tunnelState.availableDevices) {
@@ -647,7 +724,7 @@ fun AppShell(
             )
             TaskDestinationScaffold(
                 currentRoute = navBackStackEntry.value?.destination?.route,
-                sessionOwner = runtimeState.owner,
+                sessionOwner = effectiveState.owner,
                 baseUrl = currentBaseUrl.value,
                 onOpenSettings = {
                     navController.navigate(AppDestination.Config.route) {
@@ -668,13 +745,11 @@ fun AppShell(
                     ) {
                         if (debugLaunchRequest.tunnelReviewState != ScreenReviewState.Prototype) {
                             if (tunnelActionModel.text == "Disconnect") {
-                                runtime.disconnect()
+                                disconnectTunnel()
                             } else {
                                 val device = selectedTunnelDevice ?: return@TaskPrimaryButton
                                 val baudRate = selectedTunnelBaudRate ?: return@TaskPrimaryButton
-                                scope.launch {
-                                    runtime.connectTunnel(device, currentBaseUrl.value.orEmpty(), baudRate = baudRate)
-                                }
+                                connectTunnelViaService(device.deviceId, currentBaseUrl.value.orEmpty(), baudRate)
                             }
                         }
                     }
@@ -704,9 +779,7 @@ fun AppShell(
                         { _, _ -> }
                     } else {
                         { device, baudRate ->
-                            scope.launch {
-                                runtime.connectTunnel(device, currentBaseUrl.value.orEmpty(), baudRate = baudRate)
-                            }
+                            connectTunnelViaService(device.deviceId, currentBaseUrl.value.orEmpty(), baudRate)
                         }
                     },
                     onEditEndpoint = {
@@ -717,7 +790,7 @@ fun AppShell(
                     onDisconnect = if (debugLaunchRequest.tunnelReviewState == ScreenReviewState.Prototype) {
                         {}
                     } else {
-                        { runtime.disconnect() }
+                        { disconnectTunnel() }
                     },
                     tunnelDiagnostics = tunnelState.tunnelDiagnostics,
                     tunnelSession = tunnelState.tunnelSession,
