@@ -15,9 +15,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.example.androidmotty.ui.theme.AndroidMottyTheme
+import com.example.androidmotty.data.api.TunnelSessionDto
 import com.example.androidmotty.usb.MonitorConnectionState
 import com.example.androidmotty.usb.SessionOwner
 import com.example.androidmotty.usb.TunnelDiagnostics
+import com.example.androidmotty.usb.TunnelEventEntry
 import com.example.androidmotty.usb.UsbSerialDevice
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,8 +55,10 @@ class TunnelTaskPageTest {
                         inboundBytes = 992,
                         outboundFrames = 10,
                         outboundBytes = 744,
-                        lastEvent = "WebSocket opened",
-                        lastError = "timeout"
+                        events = listOf(
+                            TunnelEventEntry(tsMs = 0L, level = TunnelEventEntry.Level.INFO, message = "WebSocket opened"),
+                            TunnelEventEntry(tsMs = 1L, level = TunnelEventEntry.Level.ERROR, message = "timeout")
+                        )
                     ),
                     owner = SessionOwner.Tunnel,
                     connectionState = MonitorConnectionState.ReconnectingTunnel
@@ -326,6 +330,32 @@ class TunnelTaskPageTest {
         composeRule.onNodeWithText("Dual CDC Port 2").assertIsDisplayed()
         composeRule.onNodeWithText("VID:PID 1234:5678   Permission granted   Port 1").assertIsDisplayed()
         composeRule.onNodeWithText("VID:PID 1234:5678   Permission granted   Port 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun tunnelInfoPanelShowsCopyAllWhenCollapsed() {
+        composeRule.setContent {
+            AndroidMottyTheme {
+                TunnelTaskPage(
+                    devices = listOf(testDevice()),
+                    endpointLabel = "http://test.local",
+                    lockedMessage = null,
+                    onRefresh = {},
+                    onStartTunnel = { _, _ -> },
+                    onDisconnect = {},
+                    tunnelSession = TunnelSessionDto(
+                        tunnelId = "abc123",
+                        wsUrl = "/tunnel/abc123",
+                        state = "active",
+                        linkPath = "tunnels/abc123/tty",
+                        slavePath = "/dev/pts/5",
+                        createdAt = 1000.0
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Copy All").assertIsDisplayed()
     }
 
     private fun testDevice(hasPermission: Boolean = true): UsbSerialDevice {

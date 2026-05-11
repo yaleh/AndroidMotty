@@ -739,25 +739,23 @@ private fun TunnelInfoPanel(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (expanded) {
-                    Text(
-                        text = "Copy All",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clickable {
-                                val text = buildString {
-                                    appendLine("Tunnel ID: ${tunnelSession.tunnelId}")
-                                    appendLine("Link Path: ${tunnelSession.linkPath}")
-                                    appendLine("Slave Path: ${tunnelSession.slavePath}")
-                                    appendLine("Created: ${dateFormat.format(Date((tunnelSession.createdAt * 1000).toLong()))}")
-                                    appendLine("State: ${tunnelSession.state}")
-                                }
-                                clipboardManager.setText(AnnotatedString(text.trimEnd()))
+                Text(
+                    text = "Copy All",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clickable {
+                            val text = buildString {
+                                appendLine("Tunnel ID: ${tunnelSession.tunnelId}")
+                                appendLine("Link Path: ${tunnelSession.linkPath}")
+                                appendLine("Slave Path: ${tunnelSession.slavePath}")
+                                appendLine("Created: ${dateFormat.format(Date((tunnelSession.createdAt * 1000).toLong()))}")
+                                appendLine("State: ${tunnelSession.state}")
                             }
-                            .padding(start = 8.dp)
-                    )
-                }
+                            clipboardManager.setText(AnnotatedString(text.trimEnd()))
+                        }
+                        .padding(start = 8.dp)
+                )
                 Icon(
                     imageVector = if (expanded) Icons.Filled.ArrowDropDown else Icons.Filled.ArrowDropDown,
                     contentDescription = if (expanded) "Collapse" else "Expand",
