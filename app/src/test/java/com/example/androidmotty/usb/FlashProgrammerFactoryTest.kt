@@ -21,7 +21,7 @@ class FlashProgrammerFactoryTest {
     @Test
     fun `family aware factory routes esp32s3 to espressif programmer`() {
         val bouffalo = Bl61xFlashProgrammer()
-        val espressif = EspBootProgrammer()
+        val espressif = EspFlashProgrammer()
         val factory = FamilyAwareFlashProgrammerFactory(
             bouffaloProgrammer = bouffalo,
             espressifProgrammer = espressif
@@ -33,7 +33,7 @@ class FlashProgrammerFactoryTest {
     @Test
     fun `family aware factory throws for unsupported chip esp32c3`() {
         val bouffalo = Bl61xFlashProgrammer()
-        val espressif = EspBootProgrammer()
+        val espressif = EspFlashProgrammer()
         val factory = FamilyAwareFlashProgrammerFactory(
             bouffaloProgrammer = bouffalo,
             espressifProgrammer = espressif

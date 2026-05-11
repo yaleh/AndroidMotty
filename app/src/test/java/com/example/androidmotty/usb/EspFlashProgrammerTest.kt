@@ -171,10 +171,10 @@ class EspFlashProgrammerTest {
         )
 
         assertTrue(connection.commands.contains(EspCommand.Sync))
-        assertTrue(connection.commands.contains(EspCommand.SpiAttach))
         assertTrue(connection.commands.contains(EspCommand.FlashBegin))
         assertTrue(connection.commands.contains(EspCommand.FlashData))
         assertTrue(connection.commands.contains(EspCommand.FlashEnd))
+        assertTrue(connection.commands.none { it == EspCommand.SpiAttach })
     }
 
     @Test
