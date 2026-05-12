@@ -102,8 +102,10 @@ import com.example.androidmotty.feature.projects.ProjectPackageSummary
 import com.example.androidmotty.feature.projects.ProjectRepository
 import com.example.androidmotty.feature.projects.ProjectSummary
 import com.example.androidmotty.tunnel.ServiceBinding
+import com.example.androidmotty.tunnel.TunnelConnectStep
 import com.example.androidmotty.tunnel.TunnelForegroundService
 import com.example.androidmotty.tunnel.TunnelServiceBinder
+import com.example.androidmotty.tunnel.tunnelConnectNextStep
 import com.example.androidmotty.usb.Bl61xFlashProgrammer
 import com.example.androidmotty.usb.AndroidUsbSerialManager
 import com.example.androidmotty.usb.EspFlashProgrammer
@@ -421,20 +423,30 @@ fun AppShell(
 
     fun connectTunnelViaService(deviceId: String, baseUrl: String, baudRate: Int) {
         scope.launch {
-            // Request USB permission from Activity foreground before starting service
-            val device = runtimeState.availableDevices.firstOrNull { it.deviceId == deviceId }
-            if (device != null && !device.hasPermission) {
-                val granted = usbSerialManager.requestPermission(device)
-                if (!granted) return@launch
+            // Unbind from any stale service to prevent double-bind (root cause of intermittent connect)
+            if (serviceBinding !is ServiceBinding.Unbound) {
+                runCatching { context.unbindService(serviceConnection) }
+                serviceBinding = ServiceBinding.Unbound
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                pendingTunnelStart = Triple(deviceId, baseUrl, baudRate)
-                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                startTunnelService(context, deviceId, baseUrl, baudRate)
+
+            val device = runtimeState.availableDevices.firstOrNull { it.deviceId == deviceId }
+            val usbGranted = device == null || device.hasPermission ||
+                usbSerialManager.requestPermission(device)
+
+            val notifGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context, android.Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+
+            when (tunnelConnectNextStep(ServiceBinding.Unbound, usbGranted, notifGranted)) {
+                TunnelConnectStep.StartService ->
+                    startTunnelService(context, deviceId, baseUrl, baudRate)
+                TunnelConnectStep.RequestNotificationPermission -> {
+                    pendingTunnelStart = Triple(deviceId, baseUrl, baudRate)
+                    notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+                TunnelConnectStep.RequestUsbPermission,
+                TunnelConnectStep.Unbind -> Unit
             }
         }
     }
