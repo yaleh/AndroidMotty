@@ -396,6 +396,8 @@ fun AppShell(
         }
     }
 
+    val scope = rememberCoroutineScope()
+
     fun startTunnelService(ctx: Context, deviceId: String, baseUrl: String, baudRate: Int) {
         val intent = Intent(ctx, TunnelForegroundService::class.java).apply {
             putExtra(TunnelForegroundService.EXTRA_DEVICE_ID, deviceId)
@@ -418,14 +420,22 @@ fun AppShell(
     }
 
     fun connectTunnelViaService(deviceId: String, baseUrl: String, baudRate: Int) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            pendingTunnelStart = Triple(deviceId, baseUrl, baudRate)
-            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            startTunnelService(context, deviceId, baseUrl, baudRate)
+        scope.launch {
+            // Request USB permission from Activity foreground before starting service
+            val device = runtimeState.availableDevices.firstOrNull { it.deviceId == deviceId }
+            if (device != null && !device.hasPermission) {
+                val granted = usbSerialManager.requestPermission(device)
+                if (!granted) return@launch
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingTunnelStart = Triple(deviceId, baseUrl, baudRate)
+                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                startTunnelService(context, deviceId, baseUrl, baudRate)
+            }
         }
     }
 
@@ -439,8 +449,6 @@ fun AppShell(
             else -> runtime.disconnect()
         }
     }
-
-    val scope = rememberCoroutineScope()
     val usbRefreshController = remember(runtime, scope) {
         UsbDeviceRefreshController(
             coroutineScope = scope,
